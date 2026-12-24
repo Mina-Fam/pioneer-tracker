@@ -1,0 +1,72 @@
+# Pioneer Tracker
+
+A small see-through window on top of Satisfactory that reads your save and tells you what to do next.
+
+*Fan-made. Not made or endorsed by Coffee Stain Studios.*
+
+**This is an early test version.** It has only been tried on one PC (Windows 11, Steam) so far. If something looks wrong, please open an issue.
+
+| Building | Drives | Coupons | Routes |
+|---|---|---|---|
+| ![Building](pictures/building.png) | ![Drives](pictures/drives.png) | ![Coupons](pictures/coupons.png) | ![Routes](pictures/routes.png) |
+
+## What it does
+
+- **Building:** what you have and still need for every Space Elevator phase, HUB tier and MAM tree, down to the basic parts.
+- **Power:** warns you before the breaker trips and when generators run low on fuel, and suggests a fix.
+- **Drives:** which hard drive recipe to pick, and which ones are worth looking for.
+- **Coupons:** what you can put in the AWESOME Sink without missing it later, and what to buy first in the shop.
+- **Routes:** a trip past the loot you want (Somersloops, Mercer Spheres, slugs, crash pods, parts), based on distance, monsters, gas, and how much fits in your inventory.
+
+It updates after every save, autosaves included.
+
+## Install
+
+1. Download `PioneerTracker.zip` from the [Releases](../../releases) page.
+2. Right-click it, choose **Extract All**, and put the folder anywhere you like.
+3. Open `PioneerTracker.exe`.
+
+Windows may say "Windows protected your PC", because the program is not signed (that costs money). Click **More info**, then **Run anyway**. If you would rather not trust a download, you can run it from the code, see below.
+
+To remove it, delete the folder and `%LOCALAPPDATA%\PioneerTracker` (your settings).
+
+## Use
+
+- Start it before or after the game. It follows the world you are playing.
+- **F8** shows or hides it. **Shift+F8** makes it a small strip.
+- While you walk around, the mouse goes straight through it. Open your inventory or a menu to click it.
+- Drag the top to move it, drag any edge to resize it. **Look** changes colours, text size and how see-through it is.
+
+### Open it together with the game (Steam)
+
+In Steam, right-click Satisfactory, then **Properties**, and put this in **Launch Options**, with your own path:
+
+```
+"C:\your folder\PioneerTracker\PioneerTracker.exe" --steam %command%
+```
+
+The tracker then opens when a world loads and closes when you leave it. Before you move or delete the tracker, empty the Launch Options again, or the game will not start.
+
+## Good to know
+
+- **Your saves are only read.** The one exception is the button **ADD STOPS TO MY MAP**: it writes a separate copy of your save with map markers in it and leaves the original alone. That button is experimental.
+- It does not touch the running game and does not go online.
+- It needs the save file on your PC, so in multiplayer it works for the host only.
+- The game must run in windowed or borderless mode for the window to show on top.
+- Windows only.
+
+## Run it from the code
+
+With Python 3.13 on Windows, no extra packages needed:
+
+```
+pythonw tracker.pyw
+```
+
+`build.ps1` makes the zip.
+
+## Credits and license
+
+- Loot positions come from [sat_sav_parse](https://github.com/GreyHak/sat_sav_parse) by GreyHak (GPL-3.0).
+- Recipes, costs and prices come from the documentation files that ship with the game.
+- License: [GPL-3.0](LICENSE).

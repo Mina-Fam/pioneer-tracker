@@ -1,0 +1,245 @@
+"""Loot routes for the Satisfactory tracker: what is still out there, the best trip, and markers in a copy of the save.
+loot.json holds every loot spot of the map (facts taken from github.com/GreyHak/sat_sav_parse, game version 1.2)."""
+import hashlib, json, math, os, re, struct, time, uuid, zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+COLLECT = ['Mercer Sphere', 'Somersloop', 'Blue Power Slug', 'Yellow Power Slug', 'Purple Power Slug', 'Crash Pod']
+STEPS = {True: [1, 2, 3, 5, 10, 15, 20, 30, 50, 0], False: [10, 25, 50, 100, 200, 300, 500, 1000, 0]}      # 0 = all
+KM = [1, 2, 3, 4, 5, 7, 10, 15, 20, 30, 0]                                                                 # 0 = no limit
+JOIN, MOST = 40, 60          # spots this close (m) are one stop; most stops in one route
+
+
+def load():
+    d = json.load(open(os.path.join(HERE, 'loot.json'), encoding='utf-8'))
+    return [(k, n, (x, y, z), name, info) for k, v in d.items() for n, x, y, z, name, info in v]
+
+
+def look(s, loot):
+    """(taken names, seen names, player position in metres) from an unpacked save."""
+    there, me = set(), None
+    for m in re.finditer(rb'/(?:Game|Script)/[^\0]+\0....[^\0]+\0....Persistent_Level:PersistentLevel\.([^\0]+)\0', s, re.S):
+        n = m.group(1).decode('latin1'); there.add(n)
+        if n.startswith('Char_Player') and me is None: me = tuple(v / 100 for v in struct.unpack_from('<3f', s, m.end() + 24))
+    named = {x.decode('latin1') for x in re.findall(rb'Persistent_Level:PersistentLevel\.([^\0]+)(?=\0)', s)}
+    names = {l[3] for l in loot}
+    return names & named - there, names & named, me
+
+
+dist = math.dist
+
+
+def where(a, b):
+    """'350 m NE, 20 m up' seen from a."""
+    dx, dy, dz = (q - p for p, q in zip(a, b))
+    d = math.hypot(dx, dy); way = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][round(math.atan2(dy, dx) / (math.pi / 4)) % 8]
+    far = f'{d / 1000:.1f} km' if d >= 1000 else f'{round(d, -1):.0f} m'
+    return f'{far} {way}' + (f", {abs(dz):.0f} m {'up' if dz > 0 else 'down'}" if abs(dz) >= 15 else '')
+
+
+FOES = ['No monsters', 'Small ones only', 'No elites', 'Any monsters']
+
+
+def stops_for(loot, taken, want, nogas, norad=False, foes=3):
+    """Join spots that are close together. Returns stops and how many spots were left out, by reason. foes = the hardest monsters that are fine: 0 none, 1 small, 2 tough, 3 all."""
+    left, out, stops = [l for l in loot if l[0] in want and l[3] not in taken], {'gas': 0, 'radiation': 0, 'monsters': 0}, []
+    for k, n, pos, name, info in sorted(left, key=lambda l: l[2]):
+        if nogas and info.get('gas'): out['gas'] += 1; continue
+        if norad and info.get('rad'): out['radiation'] += 1; continue
+        if max((f[1] for f in info.get('foes', ())), default=0) > foes: out['monsters'] += 1; continue
+        for st in stops:
+            if dist(st['pos'], pos) <= JOIN: st['items'].append((k, n, name, info)); break
+        else: stops.append({'pos': pos, 'items': [(k, n, name, info)]})
+    return stops, out
+
+
+def got(stops, want):
+    c = dict.fromkeys(want, 0)
+    for st in stops:
+        for i in st['items']: c[i[0]] += i[1]
+    return c
+
+
+def tour_len(start, stops, back):
+    p = [start] + [s['pos'] for s in stops] + ([start] if back else [])
+    return sum(map(dist, p, p[1:]))
+
+
+def tidy(start, tour, back):
+    """2-opt and moving single stops until nothing gets shorter."""
+    P = [start] + [s['pos'] for s in tour]; order = list(range(1, len(P))); n = len(order)
+    D = [[dist(a, b) for b in P] for a in P]
+    def edge(a, b): return 0 if a is None or b is None else D[a][b]
+    better = True
+    while better:
+        better = False
+        o = [0] + order + [0 if back else None]
+        for i in range(1, n):
+            for j in range(i + 1, n + 1):
+                if edge(o[i - 1], o[j]) + edge(o[i], o[j + 1]) < edge(o[i - 1], o[i]) + edge(o[j], o[j + 1]) - 1e-6:
+                    o[i:j + 1] = o[i:j + 1][::-1]; better = True
+        for i in range(1, n + 1):
+            x = o[i]; save = edge(o[i - 1], x) + edge(x, o[i + 1]) - edge(o[i - 1], o[i + 1]); r = o[:i] + o[i + 1:]
+            j = min(range(1, len(r)), key=lambda j: edge(r[j - 1], x) + edge(x, r[j]) - edge(r[j - 1], r[j]))
+            if edge(r[j - 1], x) + edge(x, r[j]) - edge(r[j - 1], r[j]) < save - 1e-6: o = r[:j] + [x] + r[j:]; better = True
+        order = o[1:-1]
+    return [tour[i - 1] for i in order]
+
+
+def slots(count, room):
+    """How many free inventory slots these things take. room: free slots, size of a full stack, and what still fits in stacks that are already there."""
+    return sum(math.ceil(max(0, n - room['part'].get(k, 0)) / room['size'].get(k, 1)) for k, n in count.items() if n)
+
+
+def best_route(stops, want, start, limit, back, room=None):
+    """Most of what is wanted within limit metres (None = no limit) and the free inventory slots (room, None = do not count); among equals the shortest. want: {kind: amount, 0 = all}."""
+    total = got(stops, want); goal = {k: min(a or total[k], total[k]) for k, a in want.items()}
+    def score(c): return sum(min(c[k], goal[k]) / goal[k] for k in goal if goal[k])
+    full = sum(1 for k in goal if goal[k]); limit = limit or math.inf
+    answers = []
+    if room: stops = [s for s in stops if slots(got([s], want), room) <= room['free']]
+    for power, heavy in [(.6, 0), (1, 0), (1.6, 0)] + ([(1, 60), (1, 400)] if room else []):      # heavy: how much a used slot counts against a stop, in metres
+        tour, c, packed = [], dict.fromkeys(want, 0), False
+        for _ in range(3):
+            before = [id(s) for s in tour]; used = set(before); length = tour_len(start, tour, back)
+            pool = [s for s in stops if id(s) not in used and dist(start, s['pos']) * (2 if back else 1) <= limit]
+            END = object(); path = [start] + [s['pos'] for s in tour] + [END]
+            def d(a, b): return (dist(a, start) if back else 0) if b is END else dist(a, b)
+            def spot(q, edges): return min(((d(a, q) + d(q, b) - d(a, b), n) for n, (a, b) in enumerate(edges)), key=lambda t: t[0])
+            def edges(): return list(zip(path, path[1:]))
+            E = edges(); near = []                     # per stop: cheapest place to fit it in, kept up to date instead of redone
+            for s in pool: add, n = spot(s['pos'], E); near.append([add, E[n], s])
+            while len(tour) < MOST and score(c) < full - 1e-9:
+                pick = None
+                for e in near:
+                    if length + e[0] > limit: continue
+                    gain = extra = 0
+                    for i in e[2]['items']:
+                        k = i[0]
+                        if goal[k] > c[k]: gain += min(i[1], goal[k] - c[k]) / goal[k]
+                    if gain > 0:
+                        if room:
+                            c2 = dict(c)
+                            for i in e[2]['items']: c2[i[0]] += i[1]
+                            extra = slots(c2, room) - slots(c, room)
+                            if slots(c2, room) > room['free']: packed = True; continue
+                        v = gain ** power / (e[0] + 15 + heavy * extra)
+                        if pick is None or v > pick[0]: pick = (v, e)
+                if not pick: break
+                add, (a, b), s = pick[1]; q = s['pos']; j = next(n for n in range(len(path) - 1) if path[n] is a and path[n + 1] is b)
+                path.insert(j + 1, q); tour.insert(j, s); length += add; near = [e for e in near if e[2] is not s]; E = edges()
+                for i in s['items']: c[i[0]] += i[1]
+                for e in near:
+                    p = e[2]['pos']
+                    if e[1][0] is a and e[1][1] is b: e[0], n = spot(p, E); e[1] = E[n]
+                    else:
+                        add, n = spot(p, ((a, q), (q, b)))
+                        if add < e[0]: e[0], e[1] = add, ((a, q), (q, b))[n]
+            now = score(c)
+            for s in sorted(tour, key=lambda s: sum(i[1] for i in s['items'])):      # drop stops that turned out not to be needed
+                t = [x for x in tour if x is not s]; c2 = got(t, want)
+                if score(c2) >= now - 1e-9: tour, c = t, c2
+            tour = tidy(start, tour, back)
+            if [id(s) for s in tour] == before: break
+        answers.append((-round(score(c), 6), tour_len(start, tour, back), len(answers), tour, packed))
+    _, length, _, tour, packed = min(answers, key=lambda a: a[:3]); c = got(tour, want)
+    return {'slots': slots(c, room) if room else None, 'packed': packed and score(c) < full - 1e-9, 'stops': tour, 'length': length, 'got': got(tour, want), 'left': total, 'goal': goal}
+
+
+def warnings(st, have=None):
+    """Short notes for one stop: gas, caves, monsters, what a pod needs."""
+    out = []
+    for k, n, name, info in st['items']:
+        if info.get('cost') and k == 'Crash Pod':
+            what, need = info['cost']; h = (have or {}).get(what)
+            out.append(f'pod needs {need} {what}' + (f' (you have {h:,})' if h is not None else ''))
+        if info.get('power') and k == 'Crash Pod': out.append(f"pod needs {info['power']} MW of power")
+        if info.get('gas'): out.append('GAS')
+        if info.get('cave'): out.append('in a cave')
+        if info.get('nobelisk'): out.append('needs a Nobelisk')
+        if info.get('access'): out.append(str(info['access']))
+        if info.get('rad'): out.append('RADIATION')
+        for f, hard, many in info.get('foes', ()): out.append(f'{many} {f}' + ('s' if many > 1 else ''))
+    return list(dict.fromkeys(out))
+
+
+def add_markers(path, stops, unpack, objects, magic, again=None):
+    """Write a COPY of the save with one marker per stop. The original is only read. Returns the new file's path.
+    again = path of the copy it made before, to be replaced by this one."""
+    raw = open(path, 'rb').read(); s = unpack(path); i32, i64 = struct.Struct('<i'), struct.Struct('<q')
+    d = next(d for n, a, d in objects(s) if n.endswith(b'.MapManager')); at = s.find(d)
+    if s.count(d) != 1: raise ValueError('map data not found')
+    a = d.find(b'mMapMarkers\0') - 4
+    if a < 0: raise ValueError('put one marker on your map first, any marker')
+    hit = re.search(rb'/Script/FactoryGame\0\0\0\0\0', d[a:a + 200]); size_at = a + hit.end(); count_at = size_at + 5
+    size, count = i32.unpack_from(d, size_at)[0], i32.unpack_from(d, count_at)[0]
+    inside = d[count_at + 4:size_at + 5 + size]
+    cut = [m.start() for m in re.finditer(rb'\x0b\0\0\0markerGuid\0', inside)]
+    if len(cut) != count or not count or cut[0]: raise ValueError('markers look different than expected')
+    old = [inside[x:y] for x, y in zip(cut, cut[1:] + [len(inside)])]
+    name_re = re.compile(rb'(\x05\0\0\0Name\0\x0c\0\0\0StrProperty\0\0\0\0\0)(....)\0(....)([^\0]*)\0', re.S)
+    keep = [m for m in old if not re.match(rb'R\d+ ', name_re.search(m).group(4))]      # an older route is replaced
+    base = old[-1]; new = []
+    text = lambda t: i32.pack(len(t) + 1) + t + b'\0'
+    for i, st in enumerate(stops, 1):
+        m = base; label = f"R{i} {st['label']}"[:40].encode('ascii', 'ignore')
+        g = m.index(b'/Script/CoreUObject\0\0\0\0\0\x10\0\0\0\x08') + 29
+        m = m[:g] + uuid.uuid4().bytes + m[g + 16:]
+        for axis, v in zip(b'XYZ', st['pos']):
+            tag = b'\x02\0\0\0' + bytes([axis]) + b'\0\x0f\0\0\0DoubleProperty\0\0\0\0\0\x08\0\0\0\0'
+            if m.count(tag) != 1: raise ValueError('marker position not found')
+            k = m.index(tag) + len(tag); m = m[:k] + struct.pack('<d', v * 100) + m[k + 8:]
+        q = name_re.search(m); m = m[:q.start()] + q.group(1) + i32.pack(len(label) + 5) + b'\0' + text(label) + m[q.end():]
+        q = re.search(rb'....\0....ECompassViewDistance::CVD_\w+\0', m, re.S); v = text(b'ECompassViewDistance::CVD_Always')
+        m = m[:q.start()] + i32.pack(len(v)) + b'\0' + v + m[q.end():]
+        k = m.index(b'LinearColor\0'); k = m.index(b'\x10\0\0\0\x08', k) + 5; m = m[:k] + struct.pack('<4f', 1, .35, .05, 1) + m[k + 16:]
+        new.append(m)
+    if len(keep) + len(new) > 250: raise ValueError('too many markers on the map')
+    block = b''.join(keep + new)
+    d2 = d[:size_at] + i32.pack(len(block) + 4) + d[size_at + 4:count_at] + i32.pack(len(keep) + len(new)) + block + d[size_at + 5 + size:]
+    grow = len(d2) - len(d)
+    if i32.unpack_from(s, at - 4)[0] != len(d): raise ValueError('map data size not found')
+    blob = None
+    for m in re.finditer(rb'[\0\1]\0\0\0[^\0]\0\0\0/(?:Script|Game)/[^\0]+\0\x11\0\0\0Persistent_Level\0', s[:at]):      # size of the part the map data sits in
+        b = m.start()
+        if b < 12: continue
+        n, head = i32.unpack_from(s, b - 4)[0], i64.unpack_from(s, b - 12)[0]; e = b - 4 + head
+        if 200 < n < 500000 and 0 < head < at and i32.unpack_from(s, e + 8)[0] == n and e < at < e + 8 + i64.unpack_from(s, e)[0]: blob = e; break
+    if blob is None or i64.unpack_from(s, 0)[0] != len(s) - 8: raise ValueError('save sizes not found')
+    s2 = bytearray(s[:at - 4] + i32.pack(len(d2)) + d2 + s[at + len(d):])
+    i64.pack_into(s2, blob, i64.unpack_from(s, blob)[0] + grow); i64.pack_into(s2, 0, len(s2) - 8)
+
+    first = raw.find(magic); body = b''.join(
+        raw[first:first + 17] + (i64.pack(len(z)) + i64.pack(len(part))) * 2 + z
+        for part in (bytes(s2[i:i + 131072]) for i in range(0, len(s2), 131072)) for z in (zlib.compress(part),))
+    head = raw[:first]; fresh = os.path.basename(again)[:-4] if again else (re.sub(r'(_autosave_\d+|_ROUTE_\d{4}_\d{6}|[^\w \-])', '', os.path.basename(path)[:-4], flags=re.A) or 'WORLD') + time.strftime('_ROUTE_%d%m_%H%M%S')
+    if not re.fullmatch(r'[\w \-]+_ROUTE_\d{4}_\d{6}', fresh, re.A): raise ValueError('wrong name for the copy')
+    if head[-20:-4] != hashlib.md5(raw[first:]).digest(): raise ValueError('save check code not understood')
+    n = i32.unpack_from(head, 12)[0]; head = head[:12] + text(fresh.encode()) + head[16 + n:]
+    q = 12                                        # one second newer than the save it came from, so the menu's Continue takes it
+    for _ in range(4):
+        n = i32.unpack_from(head, q)[0]; q += 4 + (n if n >= 0 else -2 * n)
+    ticks = i64.unpack_from(head, q + 4)[0]
+    if not 6.3e17 < ticks < 6.6e17: raise ValueError('save date not found')
+    head = head[:q + 4] + i64.pack(ticks + 10 ** 7) + head[q + 12:]
+    head = head[:-20] + hashlib.md5(body).digest() + head[-4:]
+    out = os.path.join(os.path.dirname(path), fresh + '.sav'); tmp = out + '.tmp'
+    with open(tmp, 'xb') as f: f.write(head + body)
+    try:                                          # read it back before the game can see it
+        t = unpack(tmp); e = next(x for q, _, x in objects(t) if q.endswith(b'.MapManager'))
+        if t != bytes(s2) or e != d2 or len(objects(t)) != len(objects(s)): raise ValueError('the copy did not come out right')
+        st = os.stat(path); os.utime(tmp, (st.st_atime, st.st_mtime + 1))
+        os.replace(tmp, out) if again else os.rename(tmp, out)
+    except Exception:
+        os.remove(tmp); raise
+    return out
+
+
+def main():                                       # the tracker asks for a route here, in a program of its own, so its buttons never wait
+    import sys
+    q = json.loads(sys.stdin.buffer.read()); me = tuple(q['me'])
+    stops, gas = stops_for(load(), set(q['taken']), q['want'], q['nogas'], q.get('norad'), q.get('foes', 3))
+    room = q.get('room'); a = best_route(stops, q['want'], me, q['km'] * 1000, q['back'], room)
+    same = not q['km'] or all(a['got'][k] >= g for k, g in a['goal'].items())
+    full = None if same else best_route(stops, q['want'], me, None, q['back'], room)
+    near = min((dist(me, x['pos']) for x in stops), default=None)
+    sys.stdout.buffer.write(json.dumps([a, full, gas, near]).encode())
