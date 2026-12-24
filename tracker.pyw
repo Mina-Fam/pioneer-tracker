@@ -641,11 +641,13 @@ def power(s):
     more = '' if mins is None else f', {int(mins)}+ min of fuel'
     if facts['over']: return 'risk', f'USING {now} OF {made} MW{more}\nCan overload: the machines with work need {most} MW{rest}', mins, facts
     if made and most >= made * .9 and not n['battery']:      # close to the edge: say it before the next machine trips it
-        facts['near'] = True
+        facts['near'] = True; facts['room'] = made - most
+        facts['calm'] = f'POWER ON - {now} of {made} MW used{more}\nAlmost full: {made - most} MW left if every machine with work runs at once. Add a generator before the next machine.{rest}'
         return 'ok', f'POWER ALMOST FULL - {made - most} MW left{more}\nIf every machine runs at once they need {most} of your {made} MW. Add a generator before the next machine.{rest}', mins, facts
     return 'ok', f'POWER ON - {now} of {made} MW used{more}{rest}', mins, facts
 
 
+CALM = 60      # seconds the bar stays orange when the power is almost full, then it is green again until it gets worse
 POWER_INFO = {}
 # what a power plant costs, from the game's own files. Coal: 45 water a minute per generator, a Water Extractor gives 120 and takes 20 MW itself
 PLANT = {'burn': Counter(IronPlate=15, IronRod=15, Wire=25), 'coal': Counter(IronPlateReinforced=20, Rotor=10, Cable=30), 'pump': Counter(CopperSheet=20, IronPlateReinforced=10, Rotor=10),
@@ -749,7 +751,7 @@ def gui():
               'Violet': ('#150f1e', '#261c36', '#48346a', '#c79bf2', '#f1ebf9', '#8fc1f0'), 'Rose': ('#1d1016', '#33202a', '#6a3550', '#f29bbd', '#fbeef3', '#f0c98f')}
     PARTS = ['Background', 'Buttons', 'Chosen button', 'Titles', 'Text', 'Numbers left']; PANEL = {'Very clear': .35, 'Clear': .5, 'Medium': .65, 'Dark': .8}; SIZES = {'Small': .88, 'Normal': 1, 'Big': 1.18, 'Huge': 1.4}
     look = {'theme': 'Night', 'own': {}, 'size': 'Normal', 'panel': 'Medium', 'hide': [], **(cfg.get('look') or {})}
-    st8 = {'world': None, 'said': None, 'ghost': False, 'near': None, 'key': None, 'new': None, 'busy': False, 'prev': {}, 'time': None, 'done': None, 'pw': None,
+    st8 = {'world': None, 'said': None, 'ghost': False, 'near': None, 'tight': None, 'key': None, 'new': None, 'busy': False, 'prev': {}, 'time': None, 'done': None, 'pw': None,
            'shown': False, 'until': 0, 'hot': False, 'flip': False, 'seen': False, 'gone': 0,
            'fuel': None, 'last': None, 'warned': False, 'alert': False, 'mini': cfg.get('mini', False), 'next': [], 'title': None, 'calc': None, 'ready': None, 'plan': None, 'rated': None, 'ranks': None, 'proc': None, 'made': None, 'frost': None, 'clear': None, 'menu': False, 'picked': False, 'power': '', 'more': False, 'pin': None, 'live': False, 'floor': None, 'fix': False, 'resume': bool(trip_was.get('route') and not trip_was['route'].get('ended')), 'armed': False, 'copy': None, 'data': None, 'at': None, 'top': 60,
            'page': cfg.get('page') if any(cfg.get('page') in v for v in tabs.values()) else 'Phase 2', 'open': set()}
@@ -1652,6 +1654,9 @@ def gui():
         done, was = draw(c, ph), st8['pw']
         near = pw[0] == 'ok' and len(pw) > 3 and bool(pw[3].get('near'))
         say_power(pw[1]); pwl.config(bg=HOT if near else {'ok': GOOD, 'low': HOT, 'risk': HOT, 'empty': RED, 'off': RED}.get(pw[0], DIM))
+        if not near: st8['tight'] = None
+        elif not st8['tight'] or pw[3]['room'] < st8['tight'][0]: st8['tight'] = (pw[3]['room'], time.time(), pw[3]['calm'])
+        else: st8['tight'] = (*st8['tight'][:2], pw[3]['calm'])
         fresh = sorted(done - st8['done']) if st8['done'] is not None else []
         st8['done'] = done | (st8['done'] or set())       # each thing is announced once
         st8['pw'] = pw[0]
@@ -1685,6 +1690,11 @@ def gui():
             show(None if mine or pw[0] in ('off', 'empty') or st8['alert'] else 25)
             play('alert' if alarm else 'done')
 
+    def calm_down():                              # almost full: said long enough, back to the normal bar
+        if st8['tight'] and time.time() > st8['tight'][1] + CALM and st8['power'].startswith('POWER ALMOST FULL'):
+            say_power(st8['tight'][2]); pwl.config(bg=GOOD)
+            if 'POWER' in look['hide']: draw(*st8['data'])
+
     def fuel_check():                             # counts down between saves, so the warning is not late
         if st8['fuel'] is None or not st8['time']: return
         left = st8['fuel'] - (time.time() - st8['time']) / 60
@@ -1710,7 +1720,7 @@ def gui():
             else: again = False
             if again and st8['page'] == 'Pick' or isinstance(st8['made'], tuple) and len(st8['made']) == 2 and st8['made'] is not st8.get('told'):
                 st8['told'] = st8['made'] if isinstance(st8['made'], tuple) else None; draw(*st8['data'])
-            fuel_check()
+            calm_down(); fuel_check()
             if st8['shown']:
                 fit()
                 if glass.get() and not st8['live']: adapt()
