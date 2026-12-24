@@ -767,7 +767,7 @@ def gui():
            'page': cfg.get('page') if any(cfg.get('page') in v for v in tabs.values()) else 'Phase 2', 'open': set()}
     picks = dict(cfg.get('picks') or {})           # {item: special recipe to count with}; not in it = the normal one
     spot = {'kind': None, 'sort': 'Best', **(cfg.get('spot') or {})}
-    trip = {'want': {}, 'km': 3, 'back': True, 'nogas': True, 'norad': False, 'foes': 3, 'space': 'now', 'route': None, **(cfg.get('trip') or {})}
+    trip = {'want': {}, 'km': 3, 'back': True, 'nogas': True, 'norad': False, 'foes': 3, 'space': 'now', 'pods': True, 'route': None, **(cfg.get('trip') or {})}
     routes = cfg.get('routes') or {'done': [], 'half': []}; worlds = cfg.get('worlds') or {}      # finished routes (short), and the ones that were stopped halfway (whole)
     totals = set()                                # the page where the total is open; closes when you leave it
     st8['tab'] = next(t for t, v in tabs.items() if st8['page'] in v)
@@ -1550,6 +1550,10 @@ def gui():
         text += [f"On the way: {', '.join(f'{v:.0f}' for v in p[2])}  -  Crash Pod" for j in sorted(pods) for _, p in pods[j]]
         copy_text('\n'.join(text))
 
+    def copy_one(f, pos, which):                  # the coordinates of one place, the way the map shows them
+        on = time.time() - st8['copied'] < 2 and st8['which'] == which
+        small(f, 'Copied!' if on else 'Copy', lambda: copy_text(f'{pos[0]:.0f}, {pos[1]:.0f}', which), on and 'main', side='right', padx=(4, 0))
+
     def copy_text(text, which=None):
         r.clipboard_clear(); r.clipboard_append(text); st8['copied'], st8['which'] = time.time(), which; changed()
         r.after(2100, lambda: st8['data'] and draw(*st8['data']))
@@ -1575,7 +1579,7 @@ def gui():
         if c.odd: tell(row(4), 'This world has its own nodes. They are read from your save.', DIM)
         if not l: title('None left', OK, 11)
         for i, x in enumerate(l):
-            f = row(8); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(c.me, x['pos']), DIM); small(f, 'Copied!' if fresh and st8['which'] == i else 'Copy', lambda x=x, i=i: copy_text(', '.join(f'{v:.0f}' for v in x['pos']), i), fresh and st8['which'] == i and 'main', side='right', padx=(4, 0))
+            f = row(8); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(c.me, x['pos']), DIM); copy_one(f, x['pos'], i)
             tell(row(), about(x)); n = x['size']
             if kind == 'LiquidOil': text = f"{n * 120:,.0f} oil a minute, about {n * 120 / 30 * 250 - n * 60 - sum(x['pure']) * 40:,.0f} MW with Fuel Generators"
             elif kind == 'Coal': text = f"{n * each:,.0f} a minute with Miner Mk.{mk}, enough for {n * each / 15 * 75:,.0f} MW"
@@ -1592,7 +1596,7 @@ def gui():
         lines = [f"{i}. {b['pos'][0]}, {b['pos'][1]}  -  {b['name']} ({b['area']})" for i, b in enumerate(l, 1)]
         small(f, 'Copied!' if fresh and st8['which'] is None else 'COPY COORDS', lambda: copy_text('\n'.join(lines)), fresh and st8['which'] is None and 'main')
         for i, b in enumerate(l):
-            f = row(10); tell(f, f"{i + 1}.  {b['name']}", OR, True); tell(f, b['area'], DIM); small(f, 'Copied!' if fresh and st8['which'] == i else 'Copy', lambda b=b, i=i: copy_text(f"{b['pos'][0]}, {b['pos'][1]}", i), fresh and st8['which'] == i and 'main', side='right', padx=(4, 0))
+            f = row(10); tell(f, f"{i + 1}.  {b['name']}", OR, True); tell(f, b['area'], DIM); copy_one(f, b['pos'], i)
             tell(row(), f"{b['pos'][0]}, {b['pos'][1]}   {route.where(c.me, b['pos'])}", DIM); tell(row(), b['good'] + '.')
             tell(row(), 'Close by: ' + ', '.join(f'{n} {nice.get(k, k)}' for k, n in sorted(b['near'].items(), key=lambda a: -a[1])[:6]), OK); tell(row(), b['bad'] + '.', '#e39a80')
             if by == 'Popular': tell(row(), f"In {b['guides']} of 3 guides" + (f", {b['players']} player{'s' * (b['players'] != 1)} on Steam" if b['players'] else ''), DIM)
@@ -1610,15 +1614,16 @@ def gui():
             st8['title'] = 'Route is done!'; title('ROUTE IS DONE!', OK, 16); small(row(6), 'Plan a new one', lambda: go('Pick')); return done
         me = c.me or todo[0][1]['pos']; km = route.tour_len(me, [x for _, x in todo], t['back']) / 1000
         title(f"{len(done)} OF {len(t['stops'])} STOPS DONE  -  {km:.1f} KM TO GO", OK, 11)
-        pods = route.passing([me] + [x['pos'] for _, x in todo] + ([me] if t['back'] else []), LOOT, c.taken | {q[2] for x in t['stops'] for q in x['items']}, trip)
+        pods = route.passing([me] + [x['pos'] for _, x in todo] + ([me] if t['back'] else []), LOOT, c.taken | {q[2] for x in t['stops'] for q in x['items']}, trip) if trip['pods'] else {}
         space = room(c, 'now'); bag = Counter()
         if space:
             for _, x in todo:
                 for q in x['items']: bag[q[0]] += q[1]
             need = route.slots(bag, space); tell(row(), f"Needs {need} slot{'s' * (need != 1)}, " + (f"you have {space['free']} free." if space['free'] else 'no free slots.') + (f" Empty {need - space['free']} first." if need > space['free'] else ''), HOT if need > space['free'] else FG); bag = Counter()
         f = row(4); small(f, 'Making the copy...' if st8['made'] == 'busy' else 'ADD STOPS TO MY MAP', lambda: st8['made'] == 'busy' or (map_copy(c), changed()), 'main')
-        fresh = time.time() - st8['copied'] < 2; small(f, 'Copied!' if fresh else 'COPY COORDS', lambda: copy_coords(todo, pods), fresh and 'main')
+        fresh = time.time() - st8['copied'] < 2 and st8['which'] is None; small(f, 'Copied!' if fresh else 'COPY COORDS', lambda: copy_coords(todo, pods), fresh and 'main')
         small(f, 'Stop route', lambda: (pause(), go('Pick')), side='right', padx=(4, 0))
+        small(row(4), 'Crash pods on the way', lambda: flick('pods'), trip['pods'])
         if st8['made'] == 'in': tell(row(4), 'Loaded! Your stops are on your map and compass, called R1, R2 and so on.', OK)
         elif st8['made'] and st8['made'] != 'busy':
             ok, text = st8['made']
@@ -1628,7 +1633,7 @@ def gui():
             else: tell(row(4), f'Could not make the copy: {text}. Your saves are untouched.', HOT)
         def on_the_way(j):
             for off, p in sorted(pods.get(j, ())):
-                f = row(8); tell(f, f"+  {p[2][0]:.0f}, {p[2][1]:.0f}", OK, True); tell(f, 'Crash Pod on the way' + (f', {round(off, -1):.0f} m aside' if off >= 15 else ''), DIM)
+                f = row(8); tell(f, f"+  {p[2][0]:.0f}, {p[2][1]:.0f}", OK, True); tell(f, 'Crash Pod on the way' + (f', {round(off, -1):.0f} m aside' if off >= 15 else ''), DIM); copy_one(f, p[2], p[3])
                 note = route.warnings({'items': [(p[0], p[1], p[3], p[4])]}, have); tell(row(), ', '.join(note) if note else 'opens for free', '#e39a80' if note else FG)
         parts, power_ = route.to_pack([q[3] for _, x in todo for q in x['items'] if q[0] == 'Crash Pod'] + [p[4] for l in pods.values() for _, p in l])
         if parts or power_:
@@ -1638,7 +1643,7 @@ def gui():
         at = me
         for j, (i, x) in enumerate(todo):
             on_the_way(j)
-            f = row(8); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(at, x['pos']), DIM); small(f, 'Skip', lambda i=i: mark(i), side='right', padx=(4, 0))
+            f = row(8); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(at, x['pos']), DIM); small(f, 'Skip', lambda i=i: mark(i), side='right', padx=(4, 0)); copy_one(f, x['pos'], f'stop{i}')
             n = Counter()
             for q in x['items']: n[q[0]] += q[1]
             was_ = route.slots(bag, space) if space else 0; bag.update(n); more = route.slots(bag, space) - was_ if space else 0
