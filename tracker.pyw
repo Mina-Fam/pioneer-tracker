@@ -224,6 +224,15 @@ def chosen(choices, costs, picks, boost={}):
     return recipes
 
 
+def all_doubled(choices, costs, picks, data):
+    """The recipes for the Somersloop plan on every page but Phase 2: what an Assembler or Manufacturer makes comes out double."""
+    recipes = chosen(choices, costs, picks); normal = {r['out'][0][0]: r for r in data['recipes'].values() if not r['alt'] and r['out']}
+    for i in recipes:
+        r = data['recipes'].get(picks[i]) if picks.get(i) and any(x[0] == picks[i] for x in choices.get(i, ())) else normal.get(i)
+        if r and re.match('Build_(Assembler|Manufacturer)', r['maker'] or ''): recipes[i] = [recipes[i][0] * 2, recipes[i][1]]
+    return recipes
+
+
 def boost_key(i, picks, choices):
     """What boosts() calls the recipe that item i is made with."""
     return re.sub(r'^Recipe_|_C$', '', picks[i]) if picks.get(i) and any(x[0] == picks[i] for x in choices.get(i, ())) else i
@@ -1649,6 +1658,13 @@ def gui():
         finally:
             u.LockWindowUpdate(None); frost(); fit()      # Windows ignores the order of the two windows while the picture is held still
 
+    def sloop_button():
+        c = st8['data'][0]
+        tell(row(6), 'Somersloops to double it: 1 in a Smelter or Constructor, 2 in an Assembler or Foundry, 4 in a Manufacturer. Uses 4x the power: Assembler 15 to 60 MW, Foundry 16 to 64, Constructor 4 to 16.' + (f" You have {c['WAT1']}." if c['WAT1'] else ''), DIM)
+        on = dbl.get(); bg, fg = (SEL, OK) if on else (BTN, FG)
+        sloop.config(text='\u2611  SOMERSLOOP PLAN: ON' if on else '\u2610  SOMERSLOOP PLAN: OFF (click)', bg=bg, fg=fg, activebackground=bg, activeforeground=fg)
+        sloop.grid(row=5, column=0, sticky='we', pady=(10, 4))
+
     def draw_all(c, phase):
         st8['next'], st8['title'] = [], None
         st8['choices'] = options(c, costs, rater.d); st8['recs'] = chosen(st8['choices'], costs, picks, c.boost)
@@ -1678,12 +1694,11 @@ def gui():
                             many = doubling(c, i, picks, dbl.get())
                             item(c, k, c[k], math.ceil(round((need - have) / rec[0] / many * q, 6)), path + (k,), 1)
             if dbl.get(): title('Parts are halved because 1 craft with 2 Somersloops gives double: 500 Rotors make 1,000 Smart Plating.', DIM)
-            tell(row(6), 'Somersloops to double it: 1 in a Smelter or Constructor, 2 in an Assembler or Foundry, 4 in a Manufacturer. Uses 4x the power: Assembler 15 to 60 MW, Foundry 16 to 64, Constructor 4 to 16.', DIM)
-            on = dbl.get(); bg, fg = (SEL, OK) if on else (BTN, FG)
-            sloop.config(text='\u2611  SOMERSLOOP PLAN: ON' if on else '\u2610  SOMERSLOOP PLAN: OFF (click)', bg=bg, fg=fg, activebackground=bg, activeforeground=fg)
-            sloop.grid(row=5, column=0, sticky='we', pady=(10, 4))
+            sloop_button()
         else:
-            sloop.grid_remove(); todo, fin = groups_on(page, c, costs)
+            todo, fin = groups_on(page, c, costs)
+            if not todo: sloop.grid_remove()
+            elif dbl.get(): st8['recs'] = all_doubled(st8['choices'], costs, picks, rater.d)
             need = TIER_NEEDS.get(int(page[5:])) if page.startswith('Tier') else int(page[-1]) - 1 if page.startswith('Phase') else 0
             if need and phase and phase <= need and todo: title(f'You can collect for this already. It opens in the game after Phase {need}.', DIM)
             if todo:                              # everything on this page added up, or broken down to simple parts
@@ -1714,6 +1729,9 @@ def gui():
                 st8['next'] += [(costs['names'].get(i) or i, q - h) for i, h, q in rows if h < q]
                 got = [costs['names'].get(i) or i for i, h, q in rows if item(c, i, h, q, (name, i))]
                 done |= {'READY: ' + name} if ready else {f'{x} for {name}' for x in got}
+            if todo:
+                if dbl.get(): title('BASIC CRAFTS and the parts you click are halved: everything from an Assembler or Manufacturer comes out double.', DIM)
+                sloop_button()
             if not todo: title(f'{page.upper()} IS ALL DONE!', OK, 16)
             elif fin: title('Finished: ' + ', '.join(fin), DIM)
         return finish(done, (keys['hide'] + ' shows or hides this' if keys['hide'] else 'Hide closes this until something happens') + '   -   click an item to see its parts')
