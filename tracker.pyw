@@ -196,7 +196,7 @@ def read(path):
     c.phase = int(phase.group(1)) if phase else None
     try: pw = power(s)
     except Exception: pw = ('unknown', 'POWER: could not read it')
-    c.fix = power_fix(c, pw[3]) if len(pw) > 3 and pw[3]['over'] else []; c.trip = pw[0] == 'off'; c.short = bool(len(pw) > 3 and pw[3]['over'])
+    c.fix = power_fix(c, pw[3]) if len(pw) > 3 and pw[3]['over'] else []; c.trip = pw[0] == 'off'; c.dry = len(pw) > 3 and any(x in (20, 30) for x in pw[3]['dry']); c.short = bool(len(pw) > 3 and pw[3]['over'])
     return c, int(phase.group(1)) if phase else None, pw
 
 
@@ -665,6 +665,32 @@ def power_fix(c, facts):
     return out
 
 
+def biofuel(c, costs, data):
+    """(Solid Biofuel that can be made from what is in store, [(amount, item)] it takes), with unlocked recipes only and without what the MAM and the open tiers still ask for."""
+    can = {r for k in c.own for r in data['gives'].get(k, ())}; R = data['recipes']; keep = Counter()
+    if 'Recipe_Biofuel_C' not in can: return 0, []
+    for page in costs['pages']:
+        if page.startswith('Tier') and TIER_NEEDS.get(int(page[5:]), 0) >= (c.phase or 1): continue
+        for _, rows in groups_on(page, c, costs)[0]:
+            for i, h, q in rows: keep[i] += max(0, q - (h - c[i]))
+    have = lambda i: max(0, c[i] - keep[i]); mass, used = have('GenericBiomass'), []
+    if mass: used.append((mass, 'GenericBiomass'))
+    meat = have('AlienProtein')
+    if 'Recipe_Biomass_AlienProtein_C' in can:
+        if meat: used.append((meat, 'AlienProtein'))
+        for k in ('Hog', 'Spitter', 'Stinger', 'Crab'):
+            i = R.get(f'Recipe_Protein_{k}_C', {'in': [['', 1]]})['in'][0][0]
+            if f'Recipe_Protein_{k}_C' in can and have(i): meat += have(i); used.append((have(i), i))
+        mass += meat * R['Recipe_Biomass_AlienProtein_C']['out'][0][1]
+    for k in ('Mycelia', 'Wood', 'Leaves'):
+        r = R.get(f'Recipe_Biomass_{k}_C')
+        if r and f'Recipe_Biomass_{k}_C' in can:
+            n = have(k) // r['in'][0][1]
+            if n: mass += n * r['out'][0][1]; used.append((n * r['in'][0][1], k))
+    r = R['Recipe_Biofuel_C']; made = int(mass // r['in'][0][1] * r['out'][0][1])
+    return (made, [(int(n), i) for n, i in used]) if made else (0, [])
+
+
 def gui():
     """Hidden window. Pops up (without taking focus from the game) when power drops or something finishes."""
     import ctypes
@@ -1101,6 +1127,8 @@ def gui():
     def draw_nav(c):
         start(nav)
         if c.fix: fix_box(c)
+        made, used = biofuel(c, costs, rater.d) if c.dry else (0, [])      # burners without fuel: what is in store for them
+        if made: put(make(tk.Label, nav, text=f'You can make {made:,} Solid Biofuel from what you have: ' + ', '.join(f'{n:,} {costs["names"].get(i, i)}' for n, i in used) + '.', fg=OR, font=('Segoe UI Semibold', 9), justify='left', anchor='w', wraplength=WIDE - 24), 'pack', fill='x', pady=(0, 5))
         n_top = [x for x in ('DRIVES', 'ROUTE', 'SINK') if x not in look['hide']]; top = put(make(tk.Frame, nav), 'pack', fill='x'); columns(top, 1)
         def button(where, text, on, cmd, row, col, big, done=False):
             bg, fg = (SEL, OR) if on else (BTN, OK if done else DIM)
