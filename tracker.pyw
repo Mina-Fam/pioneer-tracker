@@ -56,7 +56,7 @@ def unpack(path):
     b = open(path, 'rb').read()
     out, i = [], b.find(MAGIC)
     while i >= 0:
-        j = min(k for k in (b.find(m, i, i + 80) for m in (b'\x78\x9c', b'\x78\x01', b'\x78\xda')) if k > 0)
+        j = i + 49                                # each piece has a 49 byte header; searching for the start can hit a size number by accident
         d = zlib.decompressobj()
         out.append(d.decompress(b[j:]))
         if not d.eof:
