@@ -1126,11 +1126,12 @@ def gui():
 
     def item(c, i, have, need, path, depth=0):    # one cost line; click it to see what it is made of
         rest, rec = max(0, need - have), st8['recs'].get(i)
-        can = rec if rest and depth < 4 else None
+        parts = [x for x in rec[1] if path[0] != 'P2' or x[0] not in costs['raw']] if rec else []      # Phase 2 has ore and coal in its own list already
+        can = rec if rest and depth < 4 and (parts or i in st8['choices']) else None
         ok = line(costs['names'].get(i) or i, have, need, depth, path if can else None, i)
         if can and path in st8['open']:
             picker(i)
-            for k, q in rec[1]: item(c, k, c[k], math.ceil(rest / rec[0]) * q, path + (k,), depth + 1)
+            for k, q in parts: item(c, k, c[k], math.ceil(rest / rec[0]) * q, path + (k,), depth + 1)
         return ok
 
     def layout():
