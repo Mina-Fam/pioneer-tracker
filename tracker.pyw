@@ -751,7 +751,7 @@ def gui():
               'Violet': ('#150f1e', '#261c36', '#48346a', '#c79bf2', '#f1ebf9', '#8fc1f0'), 'Rose': ('#1d1016', '#33202a', '#6a3550', '#f29bbd', '#fbeef3', '#f0c98f')}
     PARTS = ['Background', 'Buttons', 'Chosen button', 'Titles', 'Text', 'Numbers left']; PANEL = {'Very clear': .35, 'Clear': .5, 'Medium': .65, 'Dark': .8}; SIZES = {'Small': .88, 'Normal': 1, 'Big': 1.18, 'Huge': 1.4}
     look = {'theme': 'Night', 'own': {}, 'size': 'Normal', 'panel': 'Medium', 'hide': [], **(cfg.get('look') or {})}
-    st8 = {'world': None, 'said': None, 'ghost': False, 'near': None, 'tight': None, 'key': None, 'new': None, 'busy': False, 'prev': {}, 'time': None, 'done': None, 'pw': None,
+    st8 = {'world': None, 'said': None, 'ghost': False, 'near': None, 'tight': None, 'copied': 0, 'key': None, 'new': None, 'busy': False, 'prev': {}, 'time': None, 'done': None, 'pw': None,
            'shown': False, 'until': 0, 'hot': False, 'flip': False, 'seen': False, 'gone': 0,
            'fuel': None, 'last': None, 'warned': False, 'alert': False, 'mini': cfg.get('mini', False), 'next': [], 'title': None, 'calc': None, 'ready': None, 'plan': None, 'rated': None, 'ranks': None, 'proc': None, 'made': None, 'frost': None, 'clear': None, 'menu': False, 'picked': False, 'power': '', 'more': False, 'pin': None, 'live': False, 'floor': None, 'fix': False, 'resume': bool(trip_was.get('route') and not trip_was['route'].get('ended')), 'armed': False, 'copy': None, 'data': None, 'at': None, 'top': 60,
            'page': cfg.get('page') if any(cfg.get('page') in v for v in tabs.values()) else 'Phase 2', 'open': set()}
@@ -1528,6 +1528,15 @@ def gui():
     def stops_page(c):
         route_check(c); d = stops_list(c); old_routes(c); return d
 
+    def copy_coords(todo):                        # one line for each stop still to do: number, east, south, height in metres, what is there
+        text = []
+        for i, x in todo:
+            n = Counter()
+            for q in x['items']: n[q[0]] += q[1]
+            text.append(f"{i + 1}. {', '.join(f'{v:.0f}' for v in x['pos'])}  -  " + ', '.join(f'{q} {k}' for k, q in n.most_common()))
+        r.clipboard_clear(); r.clipboard_append('\n'.join(text)); st8['copied'] = time.time(); changed()
+        r.after(2100, lambda: st8['data'] and draw(*st8['data']))
+
     def stops_list(c):
         t = trip['route']; done = set()
         if not t: st8['title'] = 'No route yet'; title('NO ROUTE YET', OR, 11); tell(row(), 'Pick what you want under "1. Pick loot", then press START THIS ROUTE.'); return done
@@ -1543,6 +1552,7 @@ def gui():
                 for q in x['items']: bag[q[0]] += q[1]
             need = route.slots(bag, space); tell(row(), f"Needs {need} slot{'s' * (need != 1)}, " + (f"you have {space['free']} free." if space['free'] else 'no free slots.') + (f" Empty {need - space['free']} first." if need > space['free'] else ''), HOT if need > space['free'] else FG); bag = Counter()
         f = row(4); small(f, 'Making the copy...' if st8['made'] == 'busy' else 'ADD STOPS TO MY MAP', lambda: st8['made'] == 'busy' or (map_copy(c), changed()), 'main')
+        fresh = time.time() - st8['copied'] < 2; small(f, 'Copied!' if fresh else 'COPY COORDS', lambda: copy_coords(todo), fresh and 'main')
         small(f, 'Stop route', lambda: (pause(), go('Pick')), side='right', padx=(4, 0))
         if st8['made'] == 'in': tell(row(4), 'Loaded! Your stops are on your map and compass, called R1, R2 and so on.', OK)
         elif st8['made'] and st8['made'] != 'busy':
