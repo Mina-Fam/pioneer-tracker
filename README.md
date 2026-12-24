@@ -1,3 +1,5 @@
+<img src="logo.png" alt="Pioneer Tracker logo: a dizzy gear" width="128">
+
 # Pioneer Tracker
 
 A small see-through window on top of Satisfactory that reads your save and tells you what to do next.
