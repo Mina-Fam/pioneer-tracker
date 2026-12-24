@@ -1653,19 +1653,20 @@ def gui():
         if warn: msg.append('POWER ALMOST FULL')
         st8['near'] = near
         if pw[0] in ('ok', 'risk') and was == 'off': msg.append('Power is back on')
+        alarm = [x for x in msg if x != 'Power is back on']      # only power news makes the bar red or orange, not a finished part
         ready, parts = [x[7:] for x in fresh if x.startswith('READY: ')], [x for x in fresh if not x.startswith('READY: ')]
         if ready: msg.append('You can unlock: ' + ', '.join(ready[:4]))
         if parts: msg.append('Done: ' + ', '.join(parts[:4]) + (f' +{len(parts) - 4} more' if len(parts) > 4 else ''))
         if (full or was == 'empty') and pw[0] in ('ok', 'risk') and st8['shown']: msg.append('Fuel is good again')
         if msg:
-            news.config(text='\n'.join(msg), bg=RED if pw[0] in ('off', 'empty') else HOT if pw[0] in ('low', 'risk') or warn else GOOD)
+            news.config(text='\n'.join(msg), bg=GOOD if not alarm else RED if pw[0] in ('off', 'empty') else HOT)
             if msg in (['POWER ALMOST FULL'], ['POWER IS OFF'], ['BREAKER TRIPPED: TOO MUCH POWER USED'], ['YOUR POWER CAN OVERLOAD'], ['A GENERATOR IS OUT OF FUEL']): news.grid_forget()      # the power bar right below already says so
             else: news.grid(row=1, column=0, sticky='we', pady=(6, 0))
             if st8['alert'] and pw[0] in ('ok', 'risk'): news.config(text='REFUEL YOUR GENERATORS\n' + news.cget('text'), bg=HOT)
             mine = st8['shown'] and not st8['until']      # already open because you opened it: then only the message goes away again
             st8['said'] = time.time() + 25 if mine and not st8['alert'] else None
             show(None if mine or pw[0] in ('off', 'empty') or st8['alert'] else 25)
-            play('alert' if pw[0] in ('off', 'empty', 'low') or 'YOUR POWER CAN OVERLOAD' in msg or warn else 'done')
+            play('alert' if alarm else 'done')
 
     def fuel_check():                             # counts down between saves, so the warning is not late
         if st8['fuel'] is None or not st8['time']: return
