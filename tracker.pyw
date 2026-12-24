@@ -1548,11 +1548,13 @@ def gui():
     def spots_page(c):                            # where to build: free nodes, for ore and for power
         can = {x for k in c.own for x in rater.d['gives'].get(k, ())}; nice = {'LiquidOil': 'Oil', 'Geyser': 'Geysers', 'OreIron': 'Iron', 'OreCopper': 'Copper', 'Stone': 'Limestone', 'OreGold': 'Caterium', 'RawQuartz': 'Quartz', 'OreBauxite': 'Bauxite', 'OreUranium': 'Uranium'}
         kind = spot['kind'] or ('LiquidOil' if 'Recipe_OilPump_C' in can else 'Coal' if 'Recipe_GeneratorCoal_C' in can else 'OreIron'); st8['title'] = 'Best place to build'
+        base = kind == 'Base'; f = row(6, 'grid'); columns(f, 1); put(make(tk.Button, f, do=lambda: (spot.update(kind='Base'), changed()), text='WHERE TO BUILD A BASE', bg=SEL if base else BTN, fg=OR if base else FG, font=('Segoe UI', 10, 'bold'), pady=3), 'grid', sticky='we', padx=1)
         for l in (('LiquidOil', 'Coal', 'Geyser', 'OreUranium'), ('OreIron', 'OreCopper', 'Stone', 'OreGold'), ('RawQuartz', 'Sulfur', 'OreBauxite', 'SAM')):
-            f = row(6 if l[0] == 'LiquidOil' else 2, 'grid'); columns(f, 4)
+            f = row(2, 'grid'); columns(f, 4)
             for n, k in enumerate(l):
                 on = k == kind; put(make(tk.Button, f, do=lambda k=k: (spot.update(kind=k), changed()), text=nice.get(k, k), bg=SEL if on else BTN, fg=OR if on else FG, font=('Segoe UI Semibold', 10), pady=2), 'grid', column=n, sticky='we', padx=1)
         if not c.me: title('Your position is not in this save', HOT, 10); return set()
+        if base: return bases_list(c, nice)
         l = route.build_spots(c.nodes, kind, c.me, spot['sort'])[:10]; mk = 3 if 'Recipe_MinerMk3_C' in can else 2 if 'Recipe_MinerMk2_C' in can else 1; each = 60 * 2 ** (mk - 1)
         fresh = time.time() - st8['copied'] < 2; f = row(8)
         small(f, 'Sort: ' + spot['sort'], lambda: (spot.update(sort=route.SORTS[(route.SORTS.index(spot['sort']) + 1) % 3]), changed()), 'main')
@@ -1572,6 +1574,20 @@ def gui():
             else: text = f"{n * each:,.0f} a minute with Miner Mk.{mk}"
             tell(row(), text, OK)
             if not i: st8['next'] = [(f"{x['pos'][0]:.0f}, {x['pos'][1]:.0f}", route.where(c.me, x['pos'])), (nice.get(kind, kind) + ': ' + about(x), '')]
+        return set()
+
+    def bases_list(c, nice):                      # places for a main base, from guides and players, with what is around them in this world
+        by = spot.get('by', 'Best'); by = by if by in route.BASE_SORTS else 'Best'; l = route.base_spots(c.nodes, c.me, by); fresh = time.time() - st8['copied'] < 2; f = row(8)
+        def sort_(): spot['by'] = route.BASE_SORTS[(route.BASE_SORTS.index(by) + 1) % len(route.BASE_SORTS)]; changed()
+        small(f, 'Sort: ' + by, sort_, 'main')
+        lines = [f"{i}. {b['pos'][0]}, {b['pos'][1]}  -  {b['name']} ({b['area']})" for i, b in enumerate(l, 1)]
+        small(f, 'Copied!' if fresh and st8['which'] is None else 'COPY COORDS', lambda: copy_text('\n'.join(lines)), fresh and st8['which'] is None and 'main')
+        for i, b in enumerate(l):
+            f = row(10); tell(f, f"{i + 1}.  {b['name']}", OR, True); tell(f, b['area'], DIM); small(f, 'Copied!' if fresh and st8['which'] == i else 'Copy', lambda b=b, i=i: copy_text(f"{b['pos'][0]}, {b['pos'][1]}", i), fresh and st8['which'] == i and 'main', side='right', padx=(4, 0))
+            tell(row(), f"{b['pos'][0]}, {b['pos'][1]}   {route.where(c.me, b['pos'])}", DIM); tell(row(), b['good'] + '.')
+            tell(row(), 'Close by: ' + ', '.join(f'{n} {nice.get(k, k)}' for k, n in sorted(b['near'].items(), key=lambda a: -a[1])[:6]), OK); tell(row(), b['bad'] + '.', '#e39a80')
+            if by == 'Popular': tell(row(), f"In {b['guides']} of 3 guides" + (f", {b['players']} player{'s' * (b['players'] != 1)} on Steam" if b['players'] else ''), DIM)
+            if not i: st8['next'] = [(b['name'], route.where(c.me, b['pos'])), (f"{b['pos'][0]}, {b['pos'][1]}", '')]
         return set()
 
     def about(x): return ', '.join(f'{n} {w}' for n, w in zip(x['pure'][::-1], ('pure', 'normal', 'impure')) if n)

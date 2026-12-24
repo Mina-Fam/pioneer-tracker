@@ -63,6 +63,34 @@ def build_spots(nodes, kind, me, sort='Best'):
     return sorted(out, key={'Best': lambda x: -x['size'] / (x['far'] + 500), 'Closest': lambda x: x['far'], 'Most': lambda x: (-x['size'], x['far'])}[sort])
 
 
+# places for a main base that players and guides name. Coordinates: gamersdecide.com; the rest also from thegamer.com, bisecthosting.com and two Steam threads (2022-2024)
+# (name, area, x, y, guides that name the area, players who recommend it, view 0-3, what is good, what is not)
+BASES = [('Infinity Pool', 'Crater Lakes', -1000, -300, 2, 0, 3, 'Great view over the lake, water, coal', 'You have to climb up'),
+         ('Cliffside', 'Blue Crater', 1500, 2300, 2, 1, 3, 'One of the nicest views, water, a lot of oil', 'Monsters around'),
+         ('Overlook', 'Abyss Cliffs', 2200, 1200, 1, 0, 3, 'Wide view, SAM and coal', 'Close to the swamp'),
+         ('Coastal Cliffs', 'Northern Forest', -600, -1400, 3, 4, 2, 'Beach, water, a bit of everything', 'Steep land'),
+         ('Highlands', 'Titan Forest', 1500, 0, 2, 1, 2, 'Middle of the map, almost every ore', 'Hard to get around'),
+         ('The Beach', 'Dangle Spires', -1700, 1800, 2, 1, 2, 'Flat beach, the sea for water', 'Monsters in the jungle next to it'),
+         ('Aluminum Line', 'Red Jungle', -1800, 300, 2, 0, 2, 'High up, bauxite for aluminum', 'Many monsters, not much for the start'),
+         ('Northern Coast', 'Rocky Desert', -2700, -1600, 3, 0, 1, 'A lot of flat space, sea view, limestone', 'Not much iron'),
+         ("Ironman's Paradise", 'Dune Desert', 2500, -1700, 2, 3, 0, 'Most iron of the map, water close by', 'Not much copper'),
+         ('World Edge', 'Dune Desert', 4000, -1900, 2, 3, 0, 'Easy start, coal and iron, water close by', 'In the corner of the map')]
+BASE_SORTS = ['Best', 'Popular', 'Scenic', 'Resources', 'Closest']
+
+
+def base_spots(nodes, me, sort='Best', near=800):
+    """The places in BASES with the free nodes around them in this world."""
+    out = []
+    for name, area, x, y, guides, players, view, good, bad in BASES:
+        by = {}
+        for k, p, pos in nodes:
+            if dist((x, y), pos[:2]) <= near: by[k] = by.get(k, 0) + 1
+        out.append({'name': name, 'area': area, 'pos': (x, y, me[2]), 'guides': guides, 'players': players, 'view': view, 'good': good, 'bad': bad, 'near': by, 'far': dist(me[:2], (x, y))})
+    liked, rich = (lambda b: b['guides'] * 2 + b['players']), (lambda b: len(b['near']) * 3 + sum(b['near'].values()))
+    top = max(map(liked, out)), max(map(rich, out)) or 1
+    return sorted(out, key={'Best': lambda b: -(liked(b) / top[0] + b['view'] / 3 + rich(b) / top[1]), 'Popular': lambda b: (-liked(b), -b['view']), 'Scenic': lambda b: (-b['view'], -liked(b)), 'Resources': lambda b: -rich(b), 'Closest': lambda b: b['far']}[sort])
+
+
 def passing(path, loot, taken, trip, near=150):
     """Crash pods close to the straight way from point to point: {leg: [(metres off the way, pod)]}. path[0] is where you are. What the trip avoids is left out."""
     out = {}
