@@ -125,19 +125,22 @@ GEN_MW = {'GeneratorIntegratedBiomass': 20, 'GeneratorBiomass_Automated': 30, 'G
 
 
 def boosts(objs):
-    """{recipe: output multiplier} for machines that have Somersloops in them right now."""
+    """{item, or special recipe: output multiplier} with the Somersloops that are in machines right now. Several machines on one recipe: their average, by speed."""
+    try: known = (POWER_INFO or POWER_INFO.update(load_drives()) or POWER_INFO)['recipes']
+    except Exception: known = {}
     slots = {'AssemblerMk1': 2, 'ConstructorMk1': 1, 'FoundryMk1': 2, 'SmelterMk1': 1, 'ManufacturerMk1': 4}
-    out, inv = {}, {n: d for n, actor, d in objs if not actor and n.endswith(b'.InventoryPotential')}
+    all_, inv = {}, {n: d for n, actor, d in objs if not actor and n.endswith(b'.InventoryPotential')}
     for name, actor, d in objs:
         m = re.search(rb'\.Build_(\w+?)_C_\d+$', name) if actor else None
         r = re.search(rb'mCurrentRecipe\0.{0,200}?\.Recipe_(\w+?)_C\0', d, re.S) if m else None
         if r and m.group(1).decode() in slots:
             p = inv.get(name + b'.InventoryPotential', b'')
             n = sum(amount_after(p, x.end(), b'NumItems') or 0 for x in re.finditer(rb'Desc_WAT1_C\0', p))
-            if n:
-                k = r.group(1).decode()
-                out[k] = max(out.get(k, 1), 1 + min(1, n / slots[m.group(1).decode()]))
-    return out
+            k = r.group(1).decode(); x = known.get(f'Recipe_{k}_C')
+            if x and not x['alt'] and x['out']: k = x['out'][0][0]      # the normal recipe goes by its part: Recipe_IngotSteel makes SteelIngot
+            v = d.find(b'\0mPendingPotential\0'); v = d.find(b'\x04\0\0\0\0', v, v + 90) if v >= 0 else -1; speed = struct.unpack_from('<f', d, v + 5)[0] if v > 0 else 1
+            all_.setdefault(k, []).append((speed, 1 + min(1, n / slots[m.group(1).decode()])))
+    return {k: sum(a * b for a, b in l) / sum(a for a, _ in l) for k, l in all_.items() if any(b > 1 for _, b in l) and sum(a for a, _ in l) > 0}
 
 
 def milestones(d):
@@ -210,11 +213,19 @@ def options(c, costs, data):
     return out
 
 
-def chosen(choices, costs, picks):
-    """The recipes to count with: the normal one, unless another was picked and can be used in this world."""
+def chosen(choices, costs, picks, boost={}):
+    """The recipes to count with: the normal one, unless another was picked and can be used in this world. Somersloops in the machines make more from the same parts."""
     recipes = dict(costs['recipes'])
     for i, l in choices.items(): recipes[i] = next((x[2] for x in l if x[0] == picks.get(i)), l[0][2])
+    for i in recipes:
+        b = boost.get(boost_key(i, picks, choices), 1)
+        if b > 1: recipes[i] = [recipes[i][0] * b, recipes[i][1]]
     return recipes
+
+
+def boost_key(i, picks, choices):
+    """What boosts() calls the recipe that item i is made with."""
+    return re.sub(r'^Recipe_|_C$', '', picks[i]) if picks.get(i) and any(x[0] == picks[i] for x in choices.get(i, ())) else i
 
 
 ROWS = (('BASIC CRAFTS', ('IronRod', 'IronScrew', 'IronPlate', 'Wire', 'CopperSheet')), ('CRAFT', ('IronPlateReinforced', 'ModularFrame', 'Rotor', 'Stator', 'Motor', 'Cable')), ('STEEL', ('SteelPlate', 'SteelPipe')))
@@ -224,10 +235,17 @@ PHASE2 = (('SpaceElevatorPart_1', 'Smart Plating', 1000), ('SpaceElevatorPart_2'
 DOUBLED = ('SpaceElevatorPart_1', 'SpaceElevatorPart_2', 'ModularFrame', 'Rotor', 'IronPlateReinforced')      # what the Somersloop plan doubles
 
 
+def doubling(c, i, picks, double):
+    """What the Somersloop plan adds on top of the Somersloops that are already in the machines (those are in the recipe)."""
+    if not double or i not in DOUBLED: return 1
+    now = getattr(c, 'boost', {}).get(re.sub(r'^Recipe_|_C$', '', picks.get(i) or '') or i, 1)
+    return max(1, 2 / now)
+
+
 def plan(c, costs, recipes=None, picks={}, double=False):
     """What Phase 2 still takes: [(name, have, need, item)], need None = a heading. double=True plans with 2 Somersloops in every Assembler step."""
-    recipes, raw, fluid = recipes or costs['recipes'], set(costs['raw']), set(costs['fluid'])
-    boost, order, seen, need, ask, short = getattr(c, 'boost', {}), [], set(), Counter(), {}, {}
+    recipes, raw, fluid = recipes or chosen({}, costs, {}, getattr(c, 'boost', {})), set(costs['raw']), set(costs['fluid'])
+    order, seen, need, ask, short = [], set(), Counter(), {}, {}
 
     def visit(i):                                 # what uses a part is counted before the part itself
         seen.add(i)
@@ -241,8 +259,7 @@ def plan(c, costs, recipes=None, picks={}, double=False):
     for i in reversed(order):
         short[i] = max(0, up(need[i]) - c[i] - (c.paid[i] if i in first else 0))
         if i in raw or i not in recipes: continue
-        made, parts = recipes[i]; key = re.sub(r'^Recipe_|_C$', '', picks.get(i) or '') or i
-        many = max(boost.get(key, 1) if i in DOUBLED or i in first else 1, 2 if double and i in DOUBLED else 1)
+        made, parts = recipes[i]; many = doubling(c, i, picks, double)
         runs = short[i] / made / many; runs = up(runs) if i in first else runs
         for k, q in parts: need[k] += runs * q; ask[k, i] = runs * q
     out, used = [], first | {'IronIngot', 'CopperIngot', 'SteelIngot', 'OreIron', 'OreCopper', 'Coal'}
@@ -1510,7 +1527,7 @@ def gui():
 
     def draw_all(c, phase):
         st8['next'], st8['title'] = [], None
-        st8['choices'] = options(c, costs, rater.d); st8['recs'] = chosen(st8['choices'], costs, picks)
+        st8['choices'] = options(c, costs, rater.d); st8['recs'] = chosen(st8['choices'], costs, picks, c.boost)
         draw_nav(c)
         start(body)
         page, done = st8['page'], set(); route_check(c)
@@ -1534,10 +1551,10 @@ def gui():
                     if path in st8['open']:
                         picker(i)
                         for k, q in rec[1] if have < need else ():
-                            many = max(c.boost.get(re.sub(r'^Recipe_|_C$', '', picks.get(i) or '') or i, 1), 2 if dbl.get() and i in DOUBLED else 1) if i in DOUBLED or i == 'SpaceElevatorPart_3' else 1
+                            many = doubling(c, i, picks, dbl.get())
                             item(c, k, c[k], math.ceil(round((need - have) / rec[0] / many * q, 6)), path + (k,), 1)
             if dbl.get(): title('Parts are halved because 1 craft with 2 Somersloops gives double: 500 Rotors make 1,000 Smart Plating.', DIM)
-            tell(row(6), 'Somersloops to double it: 1 in a Smelter or Constructor, 2 in an Assembler (more slots). Uses 4x the power: Assembler 15 to 60 MW, Constructor 4 to 16.', DIM)
+            tell(row(6), 'Somersloops to double it: 1 in a Smelter or Constructor, 2 in an Assembler or Foundry, 4 in a Manufacturer. Uses 4x the power: Assembler 15 to 60 MW, Foundry 16 to 64, Constructor 4 to 16.', DIM)
             on = dbl.get(); bg, fg = (SEL, OK) if on else (BTN, FG)
             sloop.config(text='\u2611  SOMERSLOOP PLAN: ON' if on else '\u2610  SOMERSLOOP PLAN: OFF (click)', bg=bg, fg=fg, activebackground=bg, activeforeground=fg)
             sloop.grid(row=5, column=0, sticky='we', pady=(10, 4))
