@@ -14,7 +14,7 @@ A small see-through window on top of Satisfactory that reads your save and tells
 
 ## What it does
 
-- **Building:** what you have and still need for every Space Elevator phase, HUB tier and MAM tree, down to the basic parts.
+- **Building:** what you have and still need for every Space Elevator phase, HUB tier and MAM tree, down to the basic parts. Click an item to count with a special recipe you unlocked.
 - **Power:** warns you before the breaker trips and when generators run low on fuel, and suggests a fix.
 - **Drives:** which hard drive recipe to pick, and which ones are worth looking for.
 - **Coupons:** what you can put in the AWESOME Sink without missing it later, and what to buy first in the shop.

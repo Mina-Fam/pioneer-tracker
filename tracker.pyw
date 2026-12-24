@@ -184,32 +184,70 @@ def read(path):
     return c, int(phase.group(1)) if phase else None, pw
 
 
-def plan(c, double=False):
-    """What is left. double=True plans with 2 Somersloops in every Assembler step."""
-    left = lambda need, have: max(0, math.ceil(need - 1e-9) - have)
-    def x(recipe, planned=True): return max(getattr(c, 'boost', {}).get(recipe, 1), 2 if double and planned else 1)
-    sp, vf, aw = (left(n, c['SpaceElevatorPart_%d' % k] + c.paid['SpaceElevatorPart_%d' % k]) for k, n in ((1, 1000), (2, 1000), (3, 100)))
-    motor = left(MOTOR_GOAL, c['Motor'])
-    sp_runs = math.ceil(sp / x('SpaceElevatorPart_1')); vf_runs = math.ceil(vf / 2 / x('SpaceElevatorPart_2'))
-    aw_runs = math.ceil(aw / x('SpaceElevatorPart_3', False))
-    mf_need = vf_runs; mf = left(mf_need, c['ModularFrame']) / x('ModularFrame')
-    rot_need = sp_runs + 2 * motor; rot = left(rot_need, c['Rotor']) / x('Rotor')
-    rip_need = math.ceil(sp_runs + 1.5 * mf); rip = left(rip_need, c['IronPlateReinforced']) / x('IronPlateReinforced')
-    plate_n, rod_n, screw_n = (math.ceil(v) for v in (6 * rip, 6 * mf + 5 * rot, 12 * rip + 25 * rot))
-    pl, ro, sc = left(plate_n, c['IronPlate']), left(rod_n, c['IronRod']), left(screw_n, c['IronScrew'])
-    beam_n = 12 * vf_runs; beam = left(beam_n, c['SteelPlate'])
-    return [
-        ('BASIC CRAFTS', None, None),
-        ('Iron Rods', c['IronRod'], rod_n), ('Screws', c['IronScrew'], screw_n), ('Iron Plates', c['IronPlate'], plate_n),
-        ('Iron ore + ingots', c['OreIron'] + c['IronIngot'], math.ceil(pl * 1.5 + ro + sc / 4)),
-        ('CRAFT', None, None),
-        ('Reinforced Plates', c['IronPlateReinforced'], rip_need), ('Modular Frames', c['ModularFrame'], mf_need),
-        ('Rotors', c['Rotor'], rot_need), ('Cable', c['Cable'], 20 * aw_runs),
-        ('STEEL', None, None),
-        ('Steel Beams', c['SteelPlate'], beam_n), ('Coal (normal recipe)', c['Coal'], left(4 * beam, c['SteelIngot'])),
-        ('PHASE 2', None, None),
-        ('Smart Plating', c['SpaceElevatorPart_1'] + c.paid['SpaceElevatorPart_1'], 1000), ('Versatile Framework', c['SpaceElevatorPart_2'] + c.paid['SpaceElevatorPart_2'], 1000),
-        ('Automated Wiring', c['SpaceElevatorPart_3'] + c.paid['SpaceElevatorPart_3'], 100)]
+def options(c, costs, data):
+    """{item: [(recipe key, name, [made, parts])]}: the normal recipe first, then the special ones that are unlocked, with a machine and parts that can be had now."""
+    given = {r for k in c.own for r in data['gives'].get(k, ())}; recipes = data['recipes']; out = {}
+    makes = {a for k in given if k in recipes for a, _ in recipes[k]['out']} | set(data['raw']) | {i for i in c if c[i] > 0}
+    for k in sorted(given):
+        r = recipes.get(k)
+        if not r or not r['alt'] or not r['out'] or data['builds'].get(r['maker'], '?') not in given: continue
+        i, made = r['out'][0]
+        if i in costs['recipes'] and i not in costs['raw'] and all(a in makes for a, _ in r['in']):
+            out.setdefault(i, [('', 'Normal', costs['recipes'][i])]).append((k, r['name'], [made, r['in']]))
+    return out
+
+
+def chosen(choices, costs, picks):
+    """The recipes to count with: the normal one, unless another was picked and can be used in this world."""
+    recipes = dict(costs['recipes'])
+    for i, l in choices.items(): recipes[i] = next((x[2] for x in l if x[0] == picks.get(i)), l[0][2])
+    return recipes
+
+
+ROWS = (('BASIC CRAFTS', ('IronRod', 'IronScrew', 'IronPlate', 'Wire', 'CopperSheet')), ('CRAFT', ('IronPlateReinforced', 'ModularFrame', 'Rotor', 'Stator', 'Motor', 'Cable')), ('STEEL', ('SteelPlate', 'SteelPipe')))
+NAMED = {'IronRod': 'Iron Rods', 'IronScrew': 'Screws', 'IronPlate': 'Iron Plates', 'IronPlateReinforced': 'Reinforced Plates', 'ModularFrame': 'Modular Frames', 'Rotor': 'Rotors', 'Motor': 'Motors', 'Stator': 'Stators',
+         'Cable': 'Cable', 'SteelPlate': 'Steel Beams', 'SteelPipe': 'Steel Pipes', 'CopperSheet': 'Copper Sheets', 'Wire': 'Wire'}
+PHASE2 = (('SpaceElevatorPart_1', 'Smart Plating', 1000), ('SpaceElevatorPart_2', 'Versatile Framework', 1000), ('SpaceElevatorPart_3', 'Automated Wiring', 100))
+DOUBLED = ('SpaceElevatorPart_1', 'SpaceElevatorPart_2', 'ModularFrame', 'Rotor', 'IronPlateReinforced')      # what the Somersloop plan doubles
+
+
+def plan(c, costs, recipes=None, picks={}, double=False):
+    """What Phase 2 still takes: [(name, have, need, item)], need None = a heading. double=True plans with 2 Somersloops in every Assembler step."""
+    recipes, raw, fluid = recipes or costs['recipes'], set(costs['raw']), set(costs['fluid'])
+    boost, order, seen, need, ask, short = getattr(c, 'boost', {}), [], set(), Counter(), {}, {}
+
+    def visit(i):                                 # what uses a part is counted before the part itself
+        seen.add(i)
+        for k, _ in recipes[i][1] if i in recipes and i not in raw else ():
+            if k not in seen: visit(k)
+        order.append(i)
+    for i, q in [(i, q) for i, _, q in PHASE2] + ([('Motor', MOTOR_GOAL)] if MOTOR_GOAL else []):
+        need[i] += q
+        if i not in seen: visit(i)
+    first = {i for i, _, _ in PHASE2}; up = lambda v: math.ceil(round(v, 6))
+    for i in reversed(order):
+        short[i] = max(0, up(need[i]) - c[i] - (c.paid[i] if i in first else 0))
+        if i in raw or i not in recipes: continue
+        made, parts = recipes[i]; key = re.sub(r'^Recipe_|_C$', '', picks.get(i) or '') or i
+        many = max(boost.get(key, 1) if i in DOUBLED or i in first else 1, 2 if double and i in DOUBLED else 1)
+        runs = short[i] / made / many; runs = up(runs) if i in first else runs
+        for k, q in parts: need[k] += runs * q; ask[k, i] = runs * q
+    out, used = [], first | {'IronIngot', 'CopperIngot', 'SteelIngot', 'OreIron', 'OreCopper', 'Coal'}
+    old = {'IronRod', 'IronScrew', 'IronPlate', 'IronPlateReinforced', 'ModularFrame', 'Rotor', 'Motor', 'Cable', 'SteelPlate'}      # always in the list while a recipe uses them
+    for head, items in ROWS:
+        out.append((head, None, None, None)); used |= set(items)
+        out += [(NAMED[i], c[i], up(need[i]), i) for i in items if i in seen and (i in old or need[i])]
+        if head == 'BASIC CRAFTS':
+            for metal in ('Iron', 'Copper'):
+                n = up(need[metal + 'Ingot'])
+                if n or metal == 'Iron': out.append((metal + ' ore + ingots', c['Ore' + metal] + c[metal + 'Ingot'], n, None))
+        if head == 'STEEL':
+            if 'SteelIngot' in seen: out.append(('Coal', c['Coal'], up(need['Coal']), None))
+            ore = up(need['OreIron'] - ask.get(('OreIron', 'IronIngot'), 0))
+            if ore: out.append(('Iron ore for steel', max(0, c['OreIron'] + c['IronIngot'] - up(need['IronIngot'])), ore, None))
+    more = [(costs['names'].get(i) or i, c[i], up(need[i]), i) for i in reversed(order) if need[i] and i not in used and i not in fluid]
+    if more: out += [('OTHER PARTS', None, None, None)] + more
+    return out + [('PHASE 2', None, None, None)] + [(n, c[i] + c.paid[i], q, i) for i, n, q in PHASE2]
 
 
 def game_started():
@@ -437,10 +475,9 @@ def broken_down(rows, c, costs, recipes, raw):
     return order, need, have, direct
 
 
-def basic_parts(rows, c, costs):
+def basic_parts(rows, c, costs, recipes):
     """Everything in rows [(item, have, need)] broken down to simple parts and ore, after using up what is already there."""
-    recipes, raw, fluid = dict(costs['recipes']), set(costs['raw']), set(costs['fluid'])
-    if 'Schematic_Alternate_Screw_C' in c.own: recipes['IronScrew'] = [20, [['IronIngot', 5]]]       # Cast Screws
+    raw, fluid = set(costs['raw']), set(costs['fluid'])
     ingot = lambda i: i.endswith('Ingot')
 
     def simple(i, seen=()):                       # made in one step after another from a single thing: plates, rods, wire...
@@ -465,13 +502,13 @@ def coupon_state(points):
     return n, next_coupon(n) - points
 
 
-def sinkable(c, costs):
+def sinkable(c, costs, recipes):
     """[(item, how many extra, points each, first later page that asks for it)]: parts beyond what the phase, the open tiers and the MAM still need, most points first."""
     phase = min(5, c.phase or 1); add = Counter()
     for page in ['Phase %d' % phase] + [p for p in costs['pages'] if not p.startswith('Tier') or TIER_NEEDS.get(int(p[5:]), 0) < phase]:
         for _, rows in groups_on(page, c, costs)[0]:
             for i, h, q in rows: add[i] += max(0, q - (c.paid[i] if page.startswith('Phase') else 0))
-    need = broken_down([(i, c[i], q) for i, q in add.items()], c, costs, costs['recipes'], set(costs['raw']))[1]
+    need = broken_down([(i, c[i], q) for i, q in add.items()], c, costs, recipes, set(costs['raw']))[1]
     for page in (p for p in costs['pages'] if p.startswith('Tier') and TIER_NEEDS.get(int(p[5:]), 0) == phase):      # the tiers that open next
         for _, rows in groups_on(page, c, costs)[0]:
             for i, _, q in rows: need[i] += q
@@ -643,6 +680,7 @@ def gui():
            'shown': False, 'until': 0, 'hot': False, 'flip': False, 'seen': False, 'gone': 0,
            'fuel': None, 'last': None, 'warned': False, 'alert': False, 'mini': cfg.get('mini', False), 'next': [], 'title': None, 'calc': None, 'ready': None, 'plan': None, 'rated': None, 'ranks': None, 'proc': None, 'made': None, 'frost': None, 'clear': None, 'menu': False, 'picked': False, 'power': '', 'more': False, 'pin': None, 'live': False, 'floor': None, 'fix': False, 'resume': bool(trip_was.get('route') and not trip_was['route'].get('ended')), 'armed': False, 'copy': None, 'data': None, 'at': None, 'top': 60,
            'page': cfg.get('page') if any(cfg.get('page') in v for v in tabs.values()) else 'Phase 2', 'open': set()}
+    picks = dict(cfg.get('picks') or {})           # {item: special recipe to count with}; not in it = the normal one
     trip = {'want': {}, 'km': 3, 'back': True, 'nogas': True, 'norad': False, 'foes': 3, 'space': 'now', 'route': None, **(cfg.get('trip') or {})}
     routes = cfg.get('routes') or {'done': [], 'half': []}; worlds = cfg.get('worlds') or {}      # finished routes (short), and the ones that were stopped halfway (whole)
     totals = set()                                # the page where the total is open; closes when you leave it
@@ -830,7 +868,7 @@ def gui():
         hint_off(); st8['shown'] = False; news.grid_forget(); u.ShowWindow(hwnd, 0); u.ShowWindow(hback, 0)
 
     def remember():
-        try: json.dump({'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'look': look}, open(CFG, 'w'))
+        try: json.dump({'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'look': look}, open(CFG, 'w'))
         except OSError: pass
 
     def changed():                                # another page or plan: new list, no announcements
@@ -1075,11 +1113,23 @@ def gui():
         col = col or OR                           # looked up now, the colours can change
         put(make(tk.Label, body, do=do, cursor='hand2' if do else '', text=text, fg=col, font=('Segoe UI', size, 'bold'), anchor='w', justify='left', wraplength=WIDE - 22), 'grid', row=body._n, columnspan=4, sticky='w', pady=(6, 0)); body._n += 1
 
+    def picker(i):                                # under an open item: which recipe to count with
+        l = st8['choices'].get(i)
+        if not l: return
+        now = picks.get(i) if any(x[0] == picks.get(i) for x in l) else ''; f = row(2); size = 0
+        put(make(tk.Label, f, text='Made with:', fg=DIM, font=('Segoe UI Semibold', 9)), 'pack', side='left', padx=(12, 6))
+        for k, name, _ in l:
+            size += len(name) + 5
+            if size > 34: f = row(2); size = len(name) + 5; put(make(tk.Label, f, text='', fg=DIM, font=('Segoe UI Semibold', 9), width=2), 'pack', side='left')
+            def pick(k=k): picks.pop(i, None); k and picks.update({i: k}); r.after_idle(changed)
+            small(f, name, pick, k == now)
+
     def item(c, i, have, need, path, depth=0):    # one cost line; click it to see what it is made of
-        rest, rec = max(0, need - have), costs['recipes'].get(i)
+        rest, rec = max(0, need - have), st8['recs'].get(i)
         can = rec if rest and depth < 4 else None
         ok = line(costs['names'].get(i) or i, have, need, depth, path if can else None, i)
         if can and path in st8['open']:
+            picker(i)
             for k, q in rec[1]: item(c, k, c[k], math.ceil(rest / rec[0]) * q, path + (k,), depth + 1)
         return ok
 
@@ -1227,7 +1277,7 @@ def gui():
         st8['title'] = f'{more:,} points to the next coupon'
         title('YOUR COUPONS'); tell(row(), f'{have:,} to spend now', OK if have else FG, True)
         tell(row(), f'Next one in {more:,} points. Made so far: {n} with parts, {n2} with DNA.'); tell(row(), f'Next one with DNA capsules in {more2:,} points.', DIM)
-        l = sinkable(c, costs); safe, keep = [x for x in l if not x[3]], [x for x in l if x[3]]; total = sum(q * p for _, q, p, _ in safe); gain = coupon_state(c.sunk[0] + total)[0] - n
+        l = sinkable(c, costs, st8['recs']); safe, keep = [x for x in l if not x[3]], [x for x in l if x[3]]; total = sum(q * p for _, q, p, _ in safe); gain = coupon_state(c.sunk[0] + total)[0] - n
         st8['next'] = [(f'{q:,} {nm(i)}', f'{q * p:,} points') for i, q, p, _ in safe[:3]]
         title('YOU CAN SINK THESE', OK)
         tell(row(2), f'What Phase {min(5, c.phase or 1)}, the MAM and your next tiers need is kept out of it. Keep some for building too.' if safe else 'Nothing extra right now: your phase, the MAM and your next tiers need it all.', DIM)
@@ -1445,6 +1495,7 @@ def gui():
 
     def draw_all(c, phase):
         st8['next'], st8['title'] = [], None
+        st8['choices'] = options(c, costs, rater.d); st8['recs'] = chosen(st8['choices'], costs, picks)
         draw_nav(c)
         start(body)
         page, done = st8['page'], set(); route_check(c)
@@ -1456,14 +1507,20 @@ def gui():
         two = page == 'Phase 2' and not (phase and phase > 2)
         if two:
             groups = []                           # each section: what is still short first, what is done at its bottom
-            for n, have, need in plan(c, dbl.get()):
+            for n, have, need, i in plan(c, costs, st8['recs'], picks, dbl.get()):
                 if have is None: groups.append((n, []))
-                else: groups[-1][1].append((n, have, need))
+                else: groups[-1][1].append((n, have, need, i))
             for head_, rows in groups:
                 if rows: title(head_)
-                for n, have, need in sorted(rows, key=lambda x: x[1] >= x[2]):
-                    if line(n, have, need): done.add(n)
+                for n, have, need, i in sorted(rows, key=lambda x: x[1] >= x[2]):
+                    rec = st8['recs'].get(i) if have < need or i in st8['choices'] else None; path = ('P2', i) if rec else None
+                    if line(n, have, need, 0, path): done.add(n)
                     else: st8['next'].append((n, need - have))
+                    if path in st8['open']:
+                        picker(i)
+                        for k, q in rec[1] if have < need else ():
+                            many = max(c.boost.get(re.sub(r'^Recipe_|_C$', '', picks.get(i) or '') or i, 1), 2 if dbl.get() and i in DOUBLED else 1) if i in DOUBLED or i == 'SpaceElevatorPart_3' else 1
+                            item(c, k, c[k], math.ceil(round((need - have) / rec[0] / many * q, 6)), path + (k,), 1)
             if dbl.get(): title('Parts are halved because 1 craft with 2 Somersloops gives double: 500 Rotors make 1,000 Smart Plating.', DIM)
             tell(row(6), 'Somersloops to double it: 1 in a Smelter or Constructor, 2 in an Assembler (more slots). Uses 4x the power: Assembler 15 to 60 MW, Constructor 4 to 16.', DIM)
             on = dbl.get(); bg, fg = (SEL, OK) if on else (BTN, FG)
@@ -1489,7 +1546,7 @@ def gui():
                     for i in add:
                         if i not in short: line(costs['names'].get(i) or i, have[i], add[i], key=i)
                 if (page, 'BASIC CRAFTS') in totals:
-                    for head_, rows in basic_parts([(i, have[i], add[i]) for i in add], c, costs):
+                    for head_, rows in basic_parts([(i, have[i], add[i]) for i in add], c, costs, st8['recs']):
                         less = sorted((x for x in rows if x[1] < x[2]), key=lambda x: x[1] / x[2], reverse=True) + [x for x in rows if x[1] >= x[2]]      # done ones at the bottom
                         if rows: title(head_)
                         for i, h, q in less: line(costs['names'].get(i) or i, h, q, key=i)
@@ -1502,7 +1559,7 @@ def gui():
                 done |= {'READY: ' + name} if ready else {f'{x} for {name}' for x in got}
             if not todo: title(f'{page.upper()} IS ALL DONE!', OK, 16)
             elif fin: title('Finished: ' + ', '.join(fin), DIM)
-        return finish(done, (keys['hide'] + ' shows or hides this' if keys['hide'] else 'Hide closes this until something happens') + ('' if two else '   -   click an item to see its parts'))
+        return finish(done, (keys['hide'] + ' shows or hides this' if keys['hide'] else 'Hide closes this until something happens') + '   -   click an item to see its parts')
 
     def other_world(name):                        # another world is being played: its own route, and nothing from the last one is news here
         if st8['world']: worlds[st8['world']] = {'route': trip['route'], 'routes': json.loads(json.dumps(routes))}
@@ -1632,7 +1689,8 @@ if __name__ == '__main__':
     if '--once' in sys.argv:
         p = newest(); t = time.time(); c, ph, pw = read(p); print(pw, os.path.basename(p), 'phase', ph, 'secs %.1f' % (time.time() - t))
         print('somersloops in:', c.boost)
-        for row, two in zip(plan(c), plan(c, True)): print(*row, '| doubled:', two[2])
+        costs = load_costs()
+        for row, two in zip(plan(c, costs), plan(c, costs, double=True)): print(*row[:3], '| doubled:', two[2])
     elif '--steam' in sys.argv: watch(sys.argv[sys.argv.index('--steam') + 1:])
     elif '--route' in sys.argv: route.main()
     else: gui()
