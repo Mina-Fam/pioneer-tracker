@@ -578,6 +578,19 @@ def read_drives():
     return d
 
 
+def waiting(k, recipe, building, inside, info):
+    """True for a machine that has been standing still for five minutes because a part it needs is not in it."""
+    if b'\0mIsProducing\0' in building: return False
+    t = building.find(b'\0mTimeSinceStartStopProducing\0'); t = building.find(b'\x04\0\0\0\0', t, t + 90) if t >= 0 else -1
+    if t < 0 or struct.unpack_from('<f', building, t + 5)[0] < 300: return False      # five minutes: a slow belt leaves a machine empty for a moment too
+    if k == 'Build_ResourceSink': return True
+    r = info['recipes'].get(recipe) if recipe else None
+    if not r: return False
+    have = Counter()
+    for m in re.finditer(rb'Desc_(\w+)_C\0', inside): have[m.group(1).decode()] += amount_after(inside, m.end(), b'NumItems') or 0
+    return any(have[i] < min(q, 1) or have[i] < q <= 100 for i, q in r['in'])
+
+
 def power(s):
     """(state, text, minutes of fuel, facts). States: ok, risk (could overload), low, empty, off, unknown.
     The megawatts are worked out per power network, the way the game does it: speed ^ 1.3219 and Somersloop boost squared."""
@@ -588,7 +601,7 @@ def power(s):
         return struct.unpack_from('<f', x, j + 5)[0] if 0 < j < i + 90 else default
     for n, x in d.items():
         if b'.FGPowerCircuit_' not in n: continue
-        net = {'made': 0, 'most': 0, 'now': 0, 'gens': 0, 'on': 0, 'empty': 0, 'fuel': 0, 'mins': [], 'users': [], 'dry': [], 'battery': b'Build_PowerStorage' in x}
+        net = {'made': 0, 'most': 0, 'now': 0, 'gens': 0, 'on': 0, 'empty': 0, 'fuel': 0, 'mins': [], 'users': [], 'idle': [], 'dry': [], 'battery': b'Build_PowerStorage' in x}
         for b in set(re.findall(rb'(Persistent_Level:PersistentLevel\.Build_\w+?_C_\d+)\.', x)):
             k = re.search(rb'\.(Build_\w+?)_C_\d+$', b).group(1).decode(); y = d.get(b, b''); pi = d.get(b + b'.powerInfo', d.get(b + b'.PowerInfo', b'')); speed = num(y, b'mPendingPotential', 1)
             if k.startswith('Build_Generator'):
@@ -603,30 +616,34 @@ def power(s):
                 r = re.search(rb'mCurrentRecipe\0.{0,120}?\.(Recipe_\w+_C)\0', y, re.S)
                 if k + '_C' in drives.MAKERS and not r: continue             # nothing set in it: it does not run
                 mw = info['watts'][k] * speed ** 1.321929 * (loops := num(y, b'mPendingProductionBoost', 1) ** 2)
-                net['most'] += mw; net['now'] += num(pi, b'mTargetConsumption', 0); net['users'].append((mw, k, loops, speed))
+                net['now'] += num(pi, b'mTargetConsumption', 0)
+                if waiting(k, r and r.group(1).decode(), y, d.get(b + b'.InputInventory', b''), info): net['idle'].append((mw, k, loops, speed)); continue      # nothing to work on: it hardly takes power
+                net['most'] += mw; net['users'].append((mw, k, loops, speed))
         if net['gens']: nets.append(net)
     tied = {b for n, x in d.items() if b'.FGPowerCircuit_' in n for b in re.findall(rb'(Persistent_Level:PersistentLevel\.Build_\w+?_C_\d+)\.', x)}; loose = []      # generators without any power line
     for n in d:
         k = re.search(rb'\.(Build_Generator\w+?)_C_\d+$', n)
         if k and n not in tied: k = k.group(1).decode(); loose.append((GEN_MW.get(k[6:], info['makes_power'].get(k, 0)) * num(d[n], b'mPendingPotential', 1), b'Desc_' not in d.get(n + b'.FuelInventory', b'')))
     if not nets: return 'unknown', 'POWER: no generator connected'
-    trip = [n for n in nets if n['fuel'] and not n['on'] and n['most'] > 0]
+    trip = [n for n in nets if n['fuel'] and not n['on'] and n['most'] + len(n['idle']) > 0]
     n = max(trip or nets, key=lambda n: (n['made'], n['most'])); made, most, now = round(n['made']), round(n['most']), round(n['now'])
     big = max(n['users'], default=(0, '', 1, 1)); big = f"\nBiggest consumption: {info['names'].get(big[1] + '_C', big[1][6:])}, {big[0]:.0f} MW" + (f'\n{big[2]:.3g}x power use (use of Somersloops)' if big[2] > 1.01 else '') if big[0] else ''
     facts = {'made': made, 'most': most, 'now': now, 'over': most > made and not n['battery'], 'users': sorted(n['users'], reverse=True), 'dry': n['dry'], 'loose': loose, 'hub': sum(b'.Build_GeneratorIntegratedBiomass_C_' in x and x.rsplit(b'_', 1)[1].isdigit() for x in d), 'all': sum(bool(re.search(rb'\.Build_Generator\w+?_C_\d+$', x)) for x in d)}; mins = min((m for x in nets for m in x['mins']), default=None)
+    total = round(n['most'] + sum(x[0] for x in n['idle'])); facts['rest'] = total if total > made and not n['battery'] else 0
+    rest = f"\n{len(n['idle'])} machine{'s have' if len(n['idle']) > 1 else ' has'} nothing to do and {'are' if len(n['idle']) > 1 else 'is'} not counted. If everything runs at once: {total} MW" if facts['rest'] and n['idle'] else ''
     gens, on, empty = (sum(x[k] for x in nets) for k in ('gens', 'on', 'empty'))
     if trip:
-        return 'off', (f'BREAKER TRIPPED - {made} MW made, up to {most} needed{big}' if facts['over'] else 'POWER OFF - breaker tripped?'), None, facts
+        return 'off', (f'BREAKER TRIPPED - {made} MW made, up to {most} needed{big}{rest}' if facts['over'] else f'POWER OFF - pull the lever to turn it on\nThe breaker tripped. You make {made} MW and the machines with work need up to {most}, so it can go back on.{rest}'), None, facts
     if not on and not empty: return 'ok', f'POWER OK - nothing is using it, {made} MW ready', mins, facts
     if not on: return 'off', f'POWER OFF - {empty} of {gens} generators out of fuel', None, facts
-    if empty: return 'empty', f'OUT OF FUEL - {empty} of {gens} generators\n' + (f'Can overload: {most} MW needed, {made} made' if facts['over'] else f'Using {now} of {made} MW'), mins, facts
-    if on < gens: return 'low', f'POWER ON - only {on} of {gens} generators running', mins, facts
+    if empty: return 'empty', f'OUT OF FUEL - {empty} of {gens} generators\n' + (f'Can overload: {most} MW needed, {made} made' if facts['over'] else f'Using {now} of {made} MW') + rest, mins, facts
+    if on < gens: return 'low', f'POWER ON - only {on} of {gens} generators running{rest}', mins, facts
     more = '' if mins is None else f', {int(mins)}+ min of fuel'
-    if facts['over']: return 'risk', f'USING {now} OF {made} MW{more}\nCan overload: all machines need {most} MW', mins, facts
+    if facts['over']: return 'risk', f'USING {now} OF {made} MW{more}\nCan overload: the machines with work need {most} MW{rest}', mins, facts
     if made and most >= made * .9 and not n['battery']:      # close to the edge: say it before the next machine trips it
         facts['near'] = True
-        return 'ok', f'POWER ALMOST FULL - {made - most} MW left{more}\nIf every machine runs at once they need {most} of your {made} MW. Add a generator before the next machine.', mins, facts
-    return 'ok', f'POWER ON - {now} of {made} MW used{more}', mins, facts
+        return 'ok', f'POWER ALMOST FULL - {made - most} MW left{more}\nIf every machine runs at once they need {most} of your {made} MW. Add a generator before the next machine.{rest}', mins, facts
+    return 'ok', f'POWER ON - {now} of {made} MW used{more}{rest}', mins, facts
 
 
 POWER_INFO = {}
