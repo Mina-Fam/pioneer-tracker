@@ -140,6 +140,18 @@ def boosts(objs):
     return out
 
 
+def milestones(d):
+    """(finished ones, {milestone: parts already put in}) from the game's list of milestones and research."""
+    k = d.find(b'mPurchasedSchematics\0'); end = re.compile(rb'\0m[A-Z]\w+\0').search(d, k + 20) if k >= 0 else None      # stop at the next list: picked or half paid is not finished
+    own = {x.decode() for x in re.findall(rb'\.([\w\-]+_C)\0', d[k:end.start() if end else len(d)])} if k >= 0 else set()
+    put, at, k = {}, None, d.find(b'mPaidOffSchematic\0')
+    for m in re.finditer(rb'\0(Schematic|ItemClass)\0\x0f\0\0\0ObjectProperty\0[^/]{0,40}/[^\0]+\.([\w\-]+)\0', d[k:]) if k >= 0 else ():
+        x = m.group(2).decode()
+        if m.group(1) == b'Schematic': at = put.setdefault(x, Counter())
+        elif at is not None: at[x[5:-2] if x.startswith('Desc_') else x] += amount_after(d, k + m.end(), b'Amount') or 0
+    return own, put
+
+
 def read(path):
     s = unpack(path)
     c = Counter()
@@ -154,11 +166,9 @@ def read(path):
             if v:
                 c[m.group(1).decode()] += v
     c.taken, c.seen, c.me = route.look(s, LOOT); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs)
-    c.boost = boosts(objs); c.paid = Counter(); c.own = set()
+    c.boost = boosts(objs); c.paid = Counter(); c.own, c.put = set(), {}
     for name, _, d in objs:
-        if name.endswith(b'.SchematicManager'):
-            k = d.find(b'mPurchasedSchematics\0')
-            if k >= 0: c.own = {x.decode() for x in re.findall(rb'\.([\w\-]+_C)\0', d[k:])}
+        if name.endswith(b'.SchematicManager'): c.own, c.put = milestones(d)
     c.pockets, c.sunk = None, [0, 0]
     for name, actor, d in objs:
         if not actor and c.pockets is None and re.search(rb'Char_Player_C_\d+\.inventory$', name):      # (slots, [(item, amount)] of the used ones)
@@ -449,7 +459,7 @@ def groups_on(page, c, costs):
     todo, done = [], []
     for m in costs['pages'].get(page, []):
         if m['id'] in c.own: done.append(m['name'])
-        else: todo.append((m['name'], [(i, c[i], q) for i, q in m['cost']]))
+        else: put = c.put.get(m['id'], Counter()); todo.append((m['name'], [(i, c[i] + put[i], q) for i, q in m['cost']]))      # what is already in the HUB counts
     # closest to finished first, then the cheapest
     return sorted(todo, key=lambda g: (-sum(h >= q for _, h, q in g[1]) / len(g[1]), sum(q for _, _, q in g[1]))), done
 
@@ -507,15 +517,15 @@ def sinkable(c, costs, recipes):
     phase = min(5, c.phase or 1); add = Counter()
     for page in ['Phase %d' % phase] + [p for p in costs['pages'] if not p.startswith('Tier') or TIER_NEEDS.get(int(p[5:]), 0) < phase]:
         for _, rows in groups_on(page, c, costs)[0]:
-            for i, h, q in rows: add[i] += max(0, q - (c.paid[i] if page.startswith('Phase') else 0))
+            for i, h, q in rows: add[i] += max(0, q - (h - c[i]))      # less what is already handed in
     need = broken_down([(i, c[i], q) for i, q in add.items()], c, costs, recipes, set(costs['raw']))[1]
     for page in (p for p in costs['pages'] if p.startswith('Tier') and TIER_NEEDS.get(int(p[5:]), 0) == phase):      # the tiers that open next
         for _, rows in groups_on(page, c, costs)[0]:
-            for i, _, q in rows: need[i] += q
+            for i, h, q in rows: need[i] += max(0, q - (h - c[i]))
     def easy(i, seen=()): return i in ('OreIron', 'OreCopper', 'Stone', 'Coal', 'RawQuartz', 'OreGold') or i in costs['recipes'] and i not in seen and all(easy(k, seen + (i,)) for k, _ in costs['recipes'][i][1])
     later = {}                                    # hard to replace, and a later phase or tier needs it, by itself or inside something else
     for page in sorted((p for p in costs['pages'] if p.startswith('Tier') and TIER_NEEDS.get(int(p[5:]), 0) >= phase)) + ['Phase %d' % n for n in range(phase + 1, 6)]:
-        rows = [(i, 0, q) for _, l in groups_on(page, c, costs)[0] for i, _, q in l]
+        rows = [(i, 0, max(0, q - (h - c[i]))) for _, l in groups_on(page, c, costs)[0] for i, h, q in l]
         for i, n in broken_down(rows, Counter(), costs, costs['recipes'], set(costs['raw']))[1].items():
             if n and (costs['points'].get(i, 0) >= 1000 or not easy(i)): later.setdefault(i, page)
     out = [(i, int(c[i] - math.ceil(need[i])), p, later.get(i)) for i, p in costs['points'].items() if c[i] > need[i]]
@@ -1534,7 +1544,7 @@ def gui():
             if todo:                              # everything on this page added up, or broken down to simple parts
                 add, have = Counter(), {}
                 for _, rows in todo:
-                    for i, h, q in rows: add[i] += q; have[i] = h
+                    for i, h, q in rows: add[i] += q; have[i] = have.get(i, c[i]) + h - c[i]      # stock once, plus what each one already got
                 short = [i for i in add if have[i] < add[i]]; views = (['TOTAL'] if len(todo) > 1 else []) + ['BASIC CRAFTS']
                 f = row(6, 'grid'); columns(f, len(views))
                 for n, v in enumerate(views):
