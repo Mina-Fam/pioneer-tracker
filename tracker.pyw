@@ -148,9 +148,9 @@ def milestones(d):
     k = d.find(b'mPurchasedSchematics\0'); end = re.compile(rb'\0m[A-Z]\w+\0').search(d, k + 20) if k >= 0 else None      # stop at the next list: picked or half paid is not finished
     own = {x.decode() for x in re.findall(rb'\.([\w\-]+_C)\0', d[k:end.start() if end else len(d)])} if k >= 0 else set()
     put, at, k = {}, None, d.find(b'mPaidOffSchematic\0')
-    for m in re.finditer(rb'\0(Schematic|ItemClass)\0\x0f\0\0\0ObjectProperty\0[^/]{0,40}/[^\0]+\.([\w\-]+)\0', d[k:]) if k >= 0 else ():
+    for m in re.finditer(rb'\0([Ss]chematic|ItemClass)\0\x0f\0\0\0ObjectProperty\0[^/]{0,40}/[^\0]+\.([\w\-]+)\0', d[k:]) if k >= 0 else ():
         x = m.group(2).decode()
-        if m.group(1) == b'Schematic': at = put.setdefault(x, Counter())
+        if m.group(1) != b'ItemClass': at = put.setdefault(x, Counter())
         elif at is not None: at[x[5:-2] if x.startswith('Desc_') else x] += amount_after(d, k + m.end(), b'Amount') or 0
     return own, put
 
@@ -1630,9 +1630,10 @@ def gui():
                         if rows: title(head_)
                         for i, h, q in less: line(costs['names'].get(i) or i, h, q, key=i)
                 if totals: title('EACH ONE' if len(todo) > 1 else 'THE PHASE ITSELF', DIM)
+            all_in = {m['name'] for m in costs['pages'].get(page, []) if m['id'] in c.put and all(c.put[m['id']][i] >= q for i, q in m['cost'])}      # paid, but the ship was not sent
             for name, rows in todo:
                 ready = all(h >= q for _, h, q in rows)
-                title(name.upper() + ('  -  READY!' if ready else ''), OK if ready else OR, 10)
+                title(name.upper() + ('  -  ALL PARTS ARE IN, LAUNCH IT AT THE HUB' if name in all_in else '  -  READY!' if ready else ''), OK if ready else OR, 10)
                 st8['next'] += [(costs['names'].get(i) or i, q - h) for i, h, q in rows if h < q]
                 got = [costs['names'].get(i) or i for i, h, q in rows if item(c, i, h, q, (name, i))]
                 done |= {'READY: ' + name} if ready else {f'{x} for {name}' for x in got}
