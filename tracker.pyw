@@ -159,12 +159,14 @@ def read(path):
     if not objs:
         raise ValueError('could not read the inventories')      # never fall back to a wrong count
     for name, actor, d in objs:                   # only real inventories, NOT loot still lying in the world
+        if name.endswith(b'.CentralStorageSubsystem'):      # the Dimensional Depot keeps its own list
+            for m in re.finditer(rb'\0ItemClass\0\x0f\0\0\0ObjectProperty\0[^/]{0,40}/[^\0]+\.(?:Desc_(\w+)_C|(BP_\w+_C))\0', d): c[(m.group(1) or m.group(2)).decode()] += amount_after(d, m.end(), b'Amount') or 0
         if actor or b'inventory' not in name.lower():
             continue
-        for m in re.finditer(rb'Desc_(\w+)_C\0', d):
+        for m in re.finditer(rb'\.(?:Desc_(\w+)_C|(BP_\w+_C))\0', d):
             v = amount_after(d, m.end(), b'NumItems')
             if v:
-                c[m.group(1).decode()] += v
+                c[(m.group(1) or m.group(2)).decode()] += v
     c.taken, c.seen, c.me = route.look(s, LOOT); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs)
     c.boost = boosts(objs); c.paid = Counter(); c.own, c.put = set(), {}
     for name, _, d in objs:
@@ -181,7 +183,8 @@ def read(path):
                 if 0 < n < 5: c.sunk = (list(struct.unpack_from(f'<{n}q', d, k + 27)) + [0, 0])[:2]
     i = s.find(b'mTargetGamePhasePaidOffCosts\0')     # parts already sent up the Space Elevator
     if i >= 0:
-        for m in re.finditer(rb'Desc_(SpaceElevatorPart_\d)_C\0', s[i:i + 3000]):
+        end = s.find(b'None\0\x05\0\0\0None\0', i, i + 3000)      # the end of this list
+        for m in re.finditer(rb'Desc_(SpaceElevatorPart_\d)_C\0', s[i:end if end > 0 else i + 3000]):
             v = amount_after(s, i + m.end(), b'Amount')
             if v:
                 c.paid[m.group(1).decode()] += v
@@ -1332,7 +1335,8 @@ def gui():
         ids = {v: k for k, v in costs['names'].items() if k.startswith('SpaceElevatorPart')}; now = min(5, c.phase or 1); soon = [now] + ([now + 1] if now < 5 else [])
         if st8['rated'] != (st8['key'], goal):
             goals = [(ids[t], q) for n in soon for t, q in PHASES[n]]; rater.plan_for(goals)
-            rater.plan_mine(goals, {k: c[k] + c.paid[k] for k in {*c, *c.paid}}, c.built, c.making, c.short)
+            left = [(ids[t], max(0, q - (c.paid[ids[t]] if n == now else 0))) for n in soon for t, q in PHASES[n]]      # sent up is gone: less to make, but not in stock
+            rater.plan_mine(left, dict(c), c.built, c.making, c.short)
             st8['rated'], st8['ranks'] = (st8['key'], goal), {k: rater.rank(k, goal, own) for k in rater.d['alts']}
         rank, alts = st8['ranks'], rater.d['alts']
         def option(k, col=None, before=''):
