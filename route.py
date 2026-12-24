@@ -28,6 +28,65 @@ def look(s, loot):
 dist = math.dist
 
 
+def load_nodes():
+    """{name: [resource, purity 0 1 2, (x, y, z)]} of every node and geyser in a normal world (same source as loot.json)."""
+    return {k: (a, p, tuple(xyz)) for k, (a, p, xyz) in json.load(open(os.path.join(HERE, 'nodes.json'), encoding='utf-8')).items()}
+
+
+def world_nodes(objs, normal):
+    """([(resource, purity, position)] nobody uses yet, how many are different from a normal world): a world with other nodes or purity has that written on each node."""
+    used, other = set(), {}
+    for name, _, d in objs:
+        m = re.search(rb'mExtractableResource\0.{0,200}?PersistentLevel\.(\w+)\0', d, re.S)
+        if m: used.add(m.group(1).decode())
+        n = name.rsplit(b'.', 1)[-1].decode('latin1')
+        if n in normal:
+            a, p = re.search(rb'mResourceClassOverride\0.{0,300}?\.Desc_(\w+)_C\0', d, re.S), re.search(rb'mPurityOverride\0.{0,200}?RP_(\w+)\0', d, re.S)
+            a, p = a and a.group(1).decode(), p and {'inpure': 0, 'impure': 0, 'normal': 1, 'pure': 2}.get(p.group(1).decode().lower())
+            if a or p is not None: other[n] = (a or normal[n][0], normal[n][1] if p is None else p, normal[n][2])
+    return [v for k, v in {**normal, **other}.items() if k not in used], sum(v[:2] != normal[k][:2] for k, v in other.items())
+
+
+SORTS = ['Best', 'Closest', 'Most']
+
+
+def build_spots(nodes, kind, me, sort='Best'):
+    """Nodes of one kind that are close together are one spot: [{'pos', 'pure': [impure, normal, pure], 'size': 1 per normal node, 'far'}]. Best = much of it for the way."""
+    todo, out = [n for n in nodes if n[0] == kind], []
+    while todo:
+        g = [todo.pop()]
+        for a in g:
+            near = [n for n in todo if dist(a[2], n[2]) <= 100]
+            for n in near: todo.remove(n); g.append(n)
+        pos = tuple(sum(n[2][i] for n in g) / len(g) for i in range(3)); pure = [sum(n[1] == i for n in g) for i in range(3)]
+        out.append({'pos': pos, 'pure': pure, 'size': pure[0] / 2 + pure[1] + pure[2] * 2, 'far': dist(me, pos)})
+    return sorted(out, key={'Best': lambda x: -x['size'] / (x['far'] + 500), 'Closest': lambda x: x['far'], 'Most': lambda x: (-x['size'], x['far'])}[sort])
+
+
+def passing(path, loot, taken, trip, near=150):
+    """Crash pods close to the straight way from point to point: {leg: [(metres off the way, pod)]}. path[0] is where you are. What the trip avoids is left out."""
+    out = {}
+    for l in loot:
+        info = l[4]
+        if l[0] != 'Crash Pod' or l[3] in taken or trip.get('nogas') and info.get('gas') or trip.get('norad') and info.get('rad') or max((f[1] for f in info.get('foes', ())), default=0) > trip.get('foes', 3): continue
+        best = None
+        for i, (a, b) in enumerate(zip(path, path[1:])):
+            dx, dy = b[0] - a[0], b[1] - a[1]; t = max(0, min(1, ((l[2][0] - a[0]) * dx + (l[2][1] - a[1]) * dy) / (dx * dx + dy * dy or 1)))
+            off = math.hypot(l[2][0] - a[0] - t * dx, l[2][1] - a[1] - t * dy)
+            if off <= near and (best is None or off < best[0]): best = (off, i)
+        if best: out.setdefault(best[1], []).append((best[0], l))
+    return out
+
+
+def to_pack(infos):
+    """({part: amount}, [MW of each pod that needs power]) for these crash pods."""
+    parts, power = {}, []
+    for i in infos:
+        if i.get('cost'): parts[i['cost'][0]] = parts.get(i['cost'][0], 0) + i['cost'][1]
+        if i.get('power'): power.append(i['power'])
+    return parts, power
+
+
 def where(a, b):
     """'350 m NE, 20 m up' seen from a."""
     dx, dy, dz = (q - p for p, q in zip(a, b))

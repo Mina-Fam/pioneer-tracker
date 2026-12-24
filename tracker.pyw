@@ -9,6 +9,7 @@ import drives, route, subprocess
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
 LOOT = route.load()
+NODES = route.load_nodes()
 
 SAVES = os.environ.get('TRACKER_TEST') or os.path.join(os.environ['LOCALAPPDATA'], 'FactoryGame', 'Saved', 'SaveGames', '**', '*.sav')
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -170,7 +171,7 @@ def read(path):
             v = amount_after(d, m.end(), b'NumItems')
             if v:
                 c[(m.group(1) or m.group(2)).decode()] += v
-    c.taken, c.seen, c.me = route.look(s, LOOT); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs)
+    c.taken, c.seen, c.me = route.look(s, LOOT); c.nodes, c.odd = route.world_nodes(objs, NODES); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs)
     c.boost = boosts(objs); c.paid = Counter(); c.own, c.put = set(), {}
     for name, _, d in objs:
         if name.endswith(b'.SchematicManager'): c.own, c.put = milestones(d)
@@ -740,7 +741,7 @@ def gui():
     HOT, INK = '#e8622c', '#08080c'   # orange-red = warning, RED = out of fuel or power off
     TALL = 330                                    # tallest the list gets before it scrolls
     WIDE, SMALL = 390, 310                        # full width, mini strip width
-    costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Ranking', 'Waiting']; tabs['ROUTE'] = ['Pick', 'Stops']; tabs['SINK'] = ['Sink', 'Shop']; tabs['LOOK'] = ['Look']; rater = drives.Rater(load_drives())
+    costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Ranking', 'Waiting']; tabs['ROUTE'] = ['Pick', 'Stops', 'Spots']; tabs['SINK'] = ['Sink', 'Shop']; tabs['LOOK'] = ['Look']; rater = drives.Rater(load_drives())
     try: cfg = json.load(open(CFG))
     except Exception: cfg = {}
     trip_was = cfg.get('trip') or {}
@@ -751,11 +752,12 @@ def gui():
               'Violet': ('#150f1e', '#261c36', '#48346a', '#c79bf2', '#f1ebf9', '#8fc1f0'), 'Rose': ('#1d1016', '#33202a', '#6a3550', '#f29bbd', '#fbeef3', '#f0c98f')}
     PARTS = ['Background', 'Buttons', 'Chosen button', 'Titles', 'Text', 'Numbers left']; PANEL = {'Very clear': .35, 'Clear': .5, 'Medium': .65, 'Dark': .8}; SIZES = {'Small': .88, 'Normal': 1, 'Big': 1.18, 'Huge': 1.4}
     look = {'theme': 'Night', 'own': {}, 'size': 'Normal', 'panel': 'Medium', 'hide': [], **(cfg.get('look') or {})}
-    st8 = {'world': None, 'said': None, 'ghost': False, 'near': None, 'tight': None, 'copied': 0, 'key': None, 'new': None, 'busy': False, 'prev': {}, 'time': None, 'done': None, 'pw': None,
+    st8 = {'world': None, 'said': None, 'ghost': False, 'near': None, 'tight': None, 'copied': 0, 'which': None, 'key': None, 'new': None, 'busy': False, 'prev': {}, 'time': None, 'done': None, 'pw': None,
            'shown': False, 'until': 0, 'hot': False, 'flip': False, 'seen': False, 'gone': 0,
            'fuel': None, 'last': None, 'warned': False, 'alert': False, 'mini': cfg.get('mini', False), 'next': [], 'title': None, 'calc': None, 'ready': None, 'plan': None, 'rated': None, 'ranks': None, 'proc': None, 'made': None, 'frost': None, 'clear': None, 'menu': False, 'picked': False, 'power': '', 'more': False, 'pin': None, 'live': False, 'floor': None, 'fix': False, 'resume': bool(trip_was.get('route') and not trip_was['route'].get('ended')), 'armed': False, 'copy': None, 'data': None, 'at': None, 'top': 60,
            'page': cfg.get('page') if any(cfg.get('page') in v for v in tabs.values()) else 'Phase 2', 'open': set()}
     picks = dict(cfg.get('picks') or {})           # {item: special recipe to count with}; not in it = the normal one
+    spot = {'kind': None, 'sort': 'Best', **(cfg.get('spot') or {})}
     trip = {'want': {}, 'km': 3, 'back': True, 'nogas': True, 'norad': False, 'foes': 3, 'space': 'now', 'route': None, **(cfg.get('trip') or {})}
     routes = cfg.get('routes') or {'done': [], 'half': []}; worlds = cfg.get('worlds') or {}      # finished routes (short), and the ones that were stopped halfway (whole)
     totals = set()                                # the page where the total is open; closes when you leave it
@@ -943,7 +945,7 @@ def gui():
         hint_off(); st8['shown'] = False; news.grid_forget(); u.ShowWindow(hwnd, 0); u.ShowWindow(hback, 0)
 
     def remember():
-        try: json.dump({'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'look': look}, open(CFG, 'w'))
+        try: json.dump({'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'look': look}, open(CFG, 'w'))
         except OSError: pass
 
     def changed():                                # another page or plan: new list, no announcements
@@ -1141,6 +1143,8 @@ def gui():
         for i, (kind, text, why, miss) in enumerate(l):
             say(('BEST FOR YOU:  ' if not i else 'And then:  ' if i == 1 and l[0][0] == 'use' and 'short' in l[0][2] else 'Or:  ') + text, OK if not i else FG, True)
             say(why + ('  Still to make: ' + ', '.join(f'{num(n)} {costs["names"].get(k, k)}' for k, n in miss.items()) + '.' if miss else '  You have all the parts.' if kind not in ('slow', 'use') else ''), DIM, pady=(0, 3))
+        where = next((k for f, k in (('fuel', 'LiquidOil'), ('coal', 'Coal')) if any(x[0] == f for x in l)), None)
+        if where and 'ROUTE' not in look['hide']: put(make(tk.Button, nav, do=lambda: (spot.update(kind=where), st8.update(tab='ROUTE'), go('Spots')), text='BEST PLACE TO BUILD IT', bg=BTN, fg=OR, font=('Segoe UI Semibold', 10), pady=2), 'pack', fill='x', pady=(2, 4))
         say(('Then pull the lever at a generator or power pole to switch the power back on.' if c.trip else 'Counted for all machines running at the same time.') + f'  Picked for "{goal}", you can change that under DRIVES.', DIM, pady=(0, 5))
 
     def draw_nav(c):
@@ -1169,7 +1173,7 @@ def gui():
         sub = put(make(tk.Frame, nav), 'pack', fill='x', pady=(4, 0)); columns(sub, across)
         for i, p in enumerate(tabs[st8['tab']]):
             fin = st8['tab'] not in ('ROUTE', 'DRIVES', 'SINK') and not groups_on(p, c, costs)[0]
-            button(sub, ({'Pick': '1. Pick loot', 'Stops': '2. My route', 'Waiting': f'Which to pick ({len(c.drives)})', 'Ranking': 'Recommended', 'Sink': 'SINK', 'Shop': 'SHOP'}.get(p) or (p if st8['tab'] == 'MAM' else p.split()[1])) + (' \u2713' if fin else ''), p == st8['page'], lambda p=p: go(p), i // across, i % across, False, fin)
+            button(sub, ({'Pick': '1. Pick loot', 'Stops': '2. My route', 'Spots': '3. Build spots', 'Waiting': f'Which to pick ({len(c.drives)})', 'Ranking': 'Recommended', 'Sink': 'SINK', 'Shop': 'SHOP'}.get(p) or (p if st8['tab'] == 'MAM' else p.split()[1])) + (' \u2713' if fin else ''), p == st8['page'], lambda p=p: go(p), i // across, i % across, False, fin)
         end(nav)
 
     def line(name, have, need, depth=0, path=None, key=None):
@@ -1528,14 +1532,49 @@ def gui():
     def stops_page(c):
         route_check(c); d = stops_list(c); old_routes(c); return d
 
-    def copy_coords(todo):                        # one line for each stop still to do: number, east, south, height in metres, what is there
+    def copy_coords(todo, pods):                        # one line for each stop still to do: number, east, south, height in metres, what is there
         text = []
         for i, x in todo:
             n = Counter()
             for q in x['items']: n[q[0]] += q[1]
             text.append(f"{i + 1}. {', '.join(f'{v:.0f}' for v in x['pos'])}  -  " + ', '.join(f'{q} {k}' for k, q in n.most_common()))
-        r.clipboard_clear(); r.clipboard_append('\n'.join(text)); st8['copied'] = time.time(); changed()
+        text += [f"On the way: {', '.join(f'{v:.0f}' for v in p[2])}  -  Crash Pod" for j in sorted(pods) for _, p in pods[j]]
+        copy_text('\n'.join(text))
+
+    def copy_text(text, which=None):
+        r.clipboard_clear(); r.clipboard_append(text); st8['copied'], st8['which'] = time.time(), which; changed()
         r.after(2100, lambda: st8['data'] and draw(*st8['data']))
+
+    def spots_page(c):                            # where to build: free nodes, for ore and for power
+        can = {x for k in c.own for x in rater.d['gives'].get(k, ())}; nice = {'LiquidOil': 'Oil', 'Geyser': 'Geysers', 'OreIron': 'Iron', 'OreCopper': 'Copper', 'Stone': 'Limestone', 'OreGold': 'Caterium', 'RawQuartz': 'Quartz', 'OreBauxite': 'Bauxite', 'OreUranium': 'Uranium'}
+        kind = spot['kind'] or ('LiquidOil' if 'Recipe_OilPump_C' in can else 'Coal' if 'Recipe_GeneratorCoal_C' in can else 'OreIron'); st8['title'] = 'Best place to build'
+        for l in (('LiquidOil', 'Coal', 'Geyser', 'OreUranium'), ('OreIron', 'OreCopper', 'Stone', 'OreGold'), ('RawQuartz', 'Sulfur', 'OreBauxite', 'SAM')):
+            f = row(6 if l[0] == 'LiquidOil' else 2, 'grid'); columns(f, 4)
+            for n, k in enumerate(l):
+                on = k == kind; put(make(tk.Button, f, do=lambda k=k: (spot.update(kind=k), changed()), text=nice.get(k, k), bg=SEL if on else BTN, fg=OR if on else FG, font=('Segoe UI Semibold', 10), pady=2), 'grid', column=n, sticky='we', padx=1)
+        if not c.me: title('Your position is not in this save', HOT, 10); return set()
+        l = route.build_spots(c.nodes, kind, c.me, spot['sort'])[:10]; mk = 3 if 'Recipe_MinerMk3_C' in can else 2 if 'Recipe_MinerMk2_C' in can else 1; each = 60 * 2 ** (mk - 1)
+        fresh = time.time() - st8['copied'] < 2; f = row(8)
+        small(f, 'Sort: ' + spot['sort'], lambda: (spot.update(sort=route.SORTS[(route.SORTS.index(spot['sort']) + 1) % 3]), changed()), 'main')
+        lines = [f"{i}. {', '.join(f'{v:.0f}' for v in x['pos'])}  -  {nice.get(kind, kind)}: " + about(x) for i, x in enumerate(l, 1)]
+        small(f, 'Copied!' if fresh and st8['which'] is None else 'COPY COORDS', lambda: copy_text('\n'.join(lines)), fresh and st8['which'] is None and 'main')
+        need = {'LiquidOil': ('Recipe_OilPump_C', 'Oil Processing (Tier 5)'), 'Coal': ('Recipe_GeneratorCoal_C', 'Coal Power (Tier 3)'), 'Geyser': ('Recipe_GeneratorGeoThermal_C', 'Geothermal Generator (MAM, Caterium)')}.get(kind)
+        if need and need[0] not in can: tell(row(4), f'You still have to unlock {need[1]}.', HOT)
+        if kind == 'Coal': tell(row(4), 'Coal Generators need water too, so pick one close to a lake or the sea.', DIM)
+        if c.odd: tell(row(4), 'This world has its own nodes. They are read from your save.', DIM)
+        if not l: title('None left', OK, 11)
+        for i, x in enumerate(l):
+            f = row(8); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(c.me, x['pos']), DIM); small(f, 'Copied!' if fresh and st8['which'] == i else 'Copy', lambda x=x, i=i: copy_text(', '.join(f'{v:.0f}' for v in x['pos']), i), fresh and st8['which'] == i and 'main', side='right', padx=(4, 0))
+            tell(row(), about(x)); n = x['size']
+            if kind == 'LiquidOil': text = f"{n * 120:,.0f} oil a minute, about {n * 120 / 30 * 250 - n * 60 - sum(x['pure']) * 40:,.0f} MW with Fuel Generators"
+            elif kind == 'Coal': text = f"{n * each:,.0f} a minute with Miner Mk.{mk}, enough for {n * each / 15 * 75:,.0f} MW"
+            elif kind == 'Geyser': text = f"{n * 200:,.0f} MW on average, needs no fuel"
+            else: text = f"{n * each:,.0f} a minute with Miner Mk.{mk}"
+            tell(row(), text, OK)
+            if not i: st8['next'] = [(f"{x['pos'][0]:.0f}, {x['pos'][1]:.0f}", route.where(c.me, x['pos'])), (nice.get(kind, kind) + ': ' + about(x), '')]
+        return set()
+
+    def about(x): return ', '.join(f'{n} {w}' for n, w in zip(x['pure'][::-1], ('pure', 'normal', 'impure')) if n)
 
     def stops_list(c):
         t = trip['route']; done = set()
@@ -1546,13 +1585,14 @@ def gui():
             st8['title'] = 'Route is done!'; title('ROUTE IS DONE!', OK, 16); small(row(6), 'Plan a new one', lambda: go('Pick')); return done
         me = c.me or todo[0][1]['pos']; km = route.tour_len(me, [x for _, x in todo], t['back']) / 1000
         title(f"{len(done)} OF {len(t['stops'])} STOPS DONE  -  {km:.1f} KM TO GO", OK, 11)
+        pods = route.passing([me] + [x['pos'] for _, x in todo] + ([me] if t['back'] else []), LOOT, c.taken | {q[2] for x in t['stops'] for q in x['items']}, trip)
         space = room(c, 'now'); bag = Counter()
         if space:
             for _, x in todo:
                 for q in x['items']: bag[q[0]] += q[1]
             need = route.slots(bag, space); tell(row(), f"Needs {need} slot{'s' * (need != 1)}, " + (f"you have {space['free']} free." if space['free'] else 'no free slots.') + (f" Empty {need - space['free']} first." if need > space['free'] else ''), HOT if need > space['free'] else FG); bag = Counter()
         f = row(4); small(f, 'Making the copy...' if st8['made'] == 'busy' else 'ADD STOPS TO MY MAP', lambda: st8['made'] == 'busy' or (map_copy(c), changed()), 'main')
-        fresh = time.time() - st8['copied'] < 2; small(f, 'Copied!' if fresh else 'COPY COORDS', lambda: copy_coords(todo), fresh and 'main')
+        fresh = time.time() - st8['copied'] < 2; small(f, 'Copied!' if fresh else 'COPY COORDS', lambda: copy_coords(todo, pods), fresh and 'main')
         small(f, 'Stop route', lambda: (pause(), go('Pick')), side='right', padx=(4, 0))
         if st8['made'] == 'in': tell(row(4), 'Loaded! Your stops are on your map and compass, called R1, R2 and so on.', OK)
         elif st8['made'] and st8['made'] != 'busy':
@@ -1561,8 +1601,18 @@ def gui():
                 tell(row(4), 'READY. Now in the game:', OK, True); tell(row(), '1.  Save, then quit to the main menu'); tell(row(), '2.  Press Continue')
                 tell(row(), f'If Continue does not take it: Load Game, then {text}. Each time you save, this copy is remade, so nothing gets lost.', DIM)
             else: tell(row(4), f'Could not make the copy: {text}. Your saves are untouched.', HOT)
+        def on_the_way(j):
+            for off, p in sorted(pods.get(j, ())):
+                f = row(8); tell(f, f"+  {p[2][0]:.0f}, {p[2][1]:.0f}", OK, True); tell(f, 'Crash Pod on the way' + (f', {round(off, -1):.0f} m aside' if off >= 15 else ''), DIM)
+                note = route.warnings({'items': [(p[0], p[1], p[3], p[4])]}, have); tell(row(), ', '.join(note) if note else 'opens for free', '#e39a80' if note else FG)
+        parts, power_ = route.to_pack([q[3] for _, x in todo for q in x['items'] if q[0] == 'Crash Pod'] + [p[4] for l in pods.values() for _, p in l])
+        if parts or power_:
+            title('PACK THIS FOR THE CRASH PODS', OR, 10)
+            for k, n in sorted(parts.items(), key=lambda a: -a[1]): tell(row(), f'{n} {k}' + (f'  (you have {have[k]:,})' if have.get(k) else '  (you have none)'), FG if have.get(k, 0) >= n else HOT)
+            if power_: n = max(math.ceil(p / 30) for p in power_); tell(row(), f"{n} Biomass Burner{'s' * (n > 1)}, fuel and some Cable: {len(power_)} pod{'s need' if len(power_) > 1 else ' needs'} power, up to {max(power_)} MW")
         at = me
         for j, (i, x) in enumerate(todo):
+            on_the_way(j)
             f = row(8); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(at, x['pos']), DIM); small(f, 'Skip', lambda i=i: mark(i), side='right', padx=(4, 0))
             n = Counter()
             for q in x['items']: n[q[0]] += q[1]
@@ -1574,6 +1624,7 @@ def gui():
                 st8['title'] = f"Stop {i + 1} of {len(t['stops'])}"
                 st8['next'] = [(f"{x['pos'][0]:.0f}, {x['pos'][1]:.0f}", route.where(at, x['pos'])), (label(x), warn[0] if warn else '')]
             at = x['pos']
+        on_the_way(len(todo))
         return done
 
     def draw(c, phase):                           # hold the picture still while everything is rebuilt, so nothing flashes white
@@ -1589,7 +1640,7 @@ def gui():
         start(body)
         page, done = st8['page'], set(); route_check(c)
         if st8['resume'] and trip['route'] and route_left(c): sloop.grid_remove(); return finish(half_done(c), 'Later keeps it under ROUTES, My route')
-        if st8['tab'] == 'ROUTE': sloop.grid_remove(); return finish(pick_page(c) if page == 'Pick' else stops_page(c), 'Straight line distances, from where you were at the last save')
+        if st8['tab'] == 'ROUTE': sloop.grid_remove(); return finish(pick_page(c) if page == 'Pick' else spots_page(c) if page == 'Spots' else stops_page(c), 'Straight line distances, from where you were at the last save')
         if st8['tab'] == 'LOOK': sloop.grid_remove(); return finish(look_page(), 'Changes are saved right away')
         if st8['tab'] == 'DRIVES': sloop.grid_remove(); return finish(drives_page(c, page), 'Compared with the normal recipe, all the way from ore')
         if st8['tab'] == 'SINK': sloop.grid_remove(); return finish(sink_page(c) if page == 'Sink' else shop_page(c), 'Prices and points come from the game files')
