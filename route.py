@@ -106,6 +106,17 @@ def passing(path, loot, taken, trip, near=150):
     return out
 
 
+def pick_up(path, loot, taken, part, amount, last, trip):
+    """Where to get a part before leg number last: (extra metres, leg, stop) with the smallest detour, a place with enough of it first. None if there is none."""
+    best = None
+    for st in stops_for(loot, taken, {part}, trip.get('nogas'), trip.get('norad'), trip.get('foes', 3))[0]:
+        few = sum(i[1] for i in st['items']) < amount
+        for i, (a, b) in list(enumerate(zip(path, path[1:])))[:last + 1]:
+            extra = dist(a, st['pos']) + dist(st['pos'], b) - dist(a, b)
+            if best is None or (few, extra) < best[0]: best = ((few, extra), i, st)
+    return best and (best[0][1], best[1], best[2])
+
+
 def to_pack(infos):
     """({part: amount}, [MW of each pod that needs power]) for these crash pods."""
     parts, power = {}, []

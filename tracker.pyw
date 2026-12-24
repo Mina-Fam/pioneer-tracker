@@ -165,6 +165,8 @@ def read(path):
     for name, actor, d in objs:                   # only real inventories, NOT loot still lying in the world
         if name.endswith(b'.CentralStorageSubsystem'):      # the Dimensional Depot keeps its own list
             for m in re.finditer(rb'\0ItemClass\0\x0f\0\0\0ObjectProperty\0[^/]{0,40}/[^\0]+\.(?:Desc_(\w+)_C|(BP_\w+_C))\0', d): c[(m.group(1) or m.group(2)).decode()] += amount_after(d, m.end(), b'Amount') or 0
+        if actor and b'ConveyorChainActor' in name:                  # conveyors: every item on them is written down once
+            for m in re.finditer(rb'/[^\0]+\.(?:Desc_(\w+)_C|(BP_\w+_C))\0', d): c[(m.group(1) or m.group(2)).decode()] += 1
         if actor or b'inventory' not in name.lower():
             continue
         for m in re.finditer(rb'\.(?:Desc_(\w+)_C|(BP_\w+_C))\0', d):
@@ -1541,20 +1543,11 @@ def gui():
     def stops_page(c):
         route_check(c); d = stops_list(c); old_routes(c); return d
 
-    def copy_coords(todo, pods):                        # one line for each stop still to do: number, east, south, height in metres, what is there
-        text = []
-        for i, x in todo:
-            n = Counter()
-            for q in x['items']: n[q[0]] += q[1]
-            text.append(f"{i + 1}. {', '.join(f'{v:.0f}' for v in x['pos'])}  -  " + ', '.join(f'{q} {k}' for k, q in n.most_common()))
-        text += [f"On the way: {', '.join(f'{v:.0f}' for v in p[2])}  -  Crash Pod" for j in sorted(pods) for _, p in pods[j]]
-        copy_text('\n'.join(text))
-
     def copy_one(f, pos, which):                  # the coordinates of one place, the way the map shows them
         on = time.time() - st8['copied'] < 2 and st8['which'] == which
         small(f, 'Copied!' if on else 'Copy', lambda: copy_text(f'{pos[0]:.0f}, {pos[1]:.0f}', which), on and 'main', side='right', padx=(4, 0))
 
-    def copy_text(text, which=None):
+    def copy_text(text, which):
         r.clipboard_clear(); r.clipboard_append(text); st8['copied'], st8['which'] = time.time(), which; changed()
         r.after(2100, lambda: st8['data'] and draw(*st8['data']))
 
@@ -1569,10 +1562,8 @@ def gui():
         if not c.me: title('Your position is not in this save', HOT, 10); return set()
         if base: return bases_list(c, nice)
         l = route.build_spots(c.nodes, kind, c.me, spot['sort'])[:10]; mk = 3 if 'Recipe_MinerMk3_C' in can else 2 if 'Recipe_MinerMk2_C' in can else 1; each = 60 * 2 ** (mk - 1)
-        fresh = time.time() - st8['copied'] < 2; f = row(8)
+        f = row(8)
         small(f, 'Sort: ' + spot['sort'], lambda: (spot.update(sort=route.SORTS[(route.SORTS.index(spot['sort']) + 1) % 3]), changed()), 'main')
-        lines = [f"{i}. {', '.join(f'{v:.0f}' for v in x['pos'])}  -  {nice.get(kind, kind)}: " + about(x) for i, x in enumerate(l, 1)]
-        small(f, 'Copied!' if fresh and st8['which'] is None else 'COPY COORDS', lambda: copy_text('\n'.join(lines)), fresh and st8['which'] is None and 'main')
         need = {'LiquidOil': ('Recipe_OilPump_C', 'Oil Processing (Tier 5)'), 'Coal': ('Recipe_GeneratorCoal_C', 'Coal Power (Tier 3)'), 'Geyser': ('Recipe_GeneratorGeoThermal_C', 'Geothermal Generator (MAM, Caterium)')}.get(kind)
         if need and need[0] not in can: tell(row(4), f'You still have to unlock {need[1]}.', HOT)
         if kind == 'Coal': tell(row(4), 'Coal Generators need water too, so pick one close to a lake or the sea.', DIM)
@@ -1590,11 +1581,9 @@ def gui():
         return set()
 
     def bases_list(c, nice):                      # places for a main base, from guides and players, with what is around them in this world
-        by = spot.get('by', 'Best'); by = by if by in route.BASE_SORTS else 'Best'; l = route.base_spots(c.nodes, c.me, by); fresh = time.time() - st8['copied'] < 2; f = row(8)
+        by = spot.get('by', 'Best'); by = by if by in route.BASE_SORTS else 'Best'; l = route.base_spots(c.nodes, c.me, by); f = row(8)
         def sort_(): spot['by'] = route.BASE_SORTS[(route.BASE_SORTS.index(by) + 1) % len(route.BASE_SORTS)]; changed()
         small(f, 'Sort: ' + by, sort_, 'main')
-        lines = [f"{i}. {b['pos'][0]}, {b['pos'][1]}  -  {b['name']} ({b['area']})" for i, b in enumerate(l, 1)]
-        small(f, 'Copied!' if fresh and st8['which'] is None else 'COPY COORDS', lambda: copy_text('\n'.join(lines)), fresh and st8['which'] is None and 'main')
         for i, b in enumerate(l):
             f = row(10); tell(f, f"{i + 1}.  {b['name']}", OR, True); tell(f, b['area'], DIM); copy_one(f, b['pos'], i)
             tell(row(), f"{b['pos'][0]}, {b['pos'][1]}   {route.where(c.me, b['pos'])}", DIM); tell(row(), b['good'] + '.')
@@ -1614,14 +1603,14 @@ def gui():
             st8['title'] = 'Route is done!'; title('ROUTE IS DONE!', OK, 16); small(row(6), 'Plan a new one', lambda: go('Pick')); return done
         me = c.me or todo[0][1]['pos']; km = route.tour_len(me, [x for _, x in todo], t['back']) / 1000
         title(f"{len(done)} OF {len(t['stops'])} STOPS DONE  -  {km:.1f} KM TO GO", OK, 11)
-        pods = route.passing([me] + [x['pos'] for _, x in todo] + ([me] if t['back'] else []), LOOT, c.taken | {q[2] for x in t['stops'] for q in x['items']}, trip) if trip['pods'] else {}
+        path = [me] + [x['pos'] for _, x in todo] + ([me] if t['back'] else [])
+        pods = route.passing(path, LOOT, c.taken | {q[2] for x in t['stops'] for q in x['items']}, trip) if trip['pods'] else {}
         space = room(c, 'now'); bag = Counter()
         if space:
             for _, x in todo:
                 for q in x['items']: bag[q[0]] += q[1]
             need = route.slots(bag, space); tell(row(), f"Needs {need} slot{'s' * (need != 1)}, " + (f"you have {space['free']} free." if space['free'] else 'no free slots.') + (f" Empty {need - space['free']} first." if need > space['free'] else ''), HOT if need > space['free'] else FG); bag = Counter()
         f = row(4); small(f, 'Making the copy...' if st8['made'] == 'busy' else 'ADD STOPS TO MY MAP', lambda: st8['made'] == 'busy' or (map_copy(c), changed()), 'main')
-        fresh = time.time() - st8['copied'] < 2 and st8['which'] is None; small(f, 'Copied!' if fresh else 'COPY COORDS', lambda: copy_coords(todo, pods), fresh and 'main')
         small(f, 'Stop route', lambda: (pause(), go('Pick')), side='right', padx=(4, 0))
         small(row(4), 'Crash pods on the way', lambda: flick('pods'), trip['pods'])
         if st8['made'] == 'in': tell(row(4), 'Loaded! Your stops are on your map and compass, called R1, R2 and so on.', OK)
@@ -1631,14 +1620,35 @@ def gui():
                 tell(row(4), 'READY. Now in the game:', OK, True); tell(row(), '1.  Save, then quit to the main menu'); tell(row(), '2.  Press Continue')
                 tell(row(), f'If Continue does not take it: Load Game, then {text}. Each time you save, this copy is remade, so nothing gets lost.', DIM)
             else: tell(row(4), f'Could not make the copy: {text}. Your saves are untouched.', HOT)
+        leave = t.setdefault('leave', [])         # crash pods on the way that you do not want
+        def choose(name): leave.remove(name) if name in leave else leave.append(name); changed()
+        def add_stops(new):                       # [(before which stop, stop)] in order: the ones after them move up
+            for at_, st in reversed(new):
+                t['got'] = [g + (g >= at_) for g in t['got']]; t['stops'].insert(at_, {'pos': st['pos'], 'items': [list(q[:3]) for q in st['items']]})
+            changed()
         def on_the_way(j):
-            for off, p in sorted(pods.get(j, ())):
-                f = row(8); tell(f, f"+  {p[2][0]:.0f}, {p[2][1]:.0f}", OK, True); tell(f, 'Crash Pod on the way' + (f', {round(off, -1):.0f} m aside' if off >= 15 else ''), DIM); copy_one(f, p[2], p[3])
-                note = route.warnings({'items': [(p[0], p[1], p[3], p[4])]}, have); tell(row(), ', '.join(note) if note else 'opens for free', '#e39a80' if note else FG)
-        parts, power_ = route.to_pack([q[3] for _, x in todo for q in x['items'] if q[0] == 'Crash Pod'] + [p[4] for l in pods.values() for _, p in l])
+            for off, p in sorted(pods.get(j, ()), key=lambda a: math.dist(path[j], a[1][2])):
+                yes = p[3] not in leave; f = row(8); tell(f, f"+  {p[2][0]:.0f}, {p[2][1]:.0f}", OK if yes else DIM, True); small(f, 'Take it', lambda n=p[3]: choose(n), yes, side='right', padx=(4, 0)); copy_one(f, p[2], p[3]); tell(row(), 'Crash Pod on the way' + (f', {round(off, -1):.0f} m aside' if off >= 15 else ''), DIM)
+                note = route.warnings({'items': [(p[0], p[1], p[3], p[4])]}, have); tell(row(), ', '.join(note) if note else 'opens for free', DIM if not yes else '#e39a80' if note else FG)
+        parts, power_ = route.to_pack([q[3] for _, x in todo for q in x['items'] if q[0] == 'Crash Pod'] + [p[4] for l in pods.values() for _, p in l if p[3] not in leave])
         if parts or power_:
             title('PACK THIS FOR THE CRASH PODS', OR, 10)
-            for k, n in sorted(parts.items(), key=lambda a: -a[1]): tell(row(), f'{n} {k}' + (f'  (you have {have[k]:,})' if have.get(k) else '  (you have none)'), FG if have.get(k, 0) >= n else HOT)
+            line = [(me, None)]                   # everything in the order you get there: (position, crash pod on the way or None for a stop)
+            for j in range(len(path) - 1):
+                line += [(p[2], p) for _, p in sorted(pods.get(j, ()), key=lambda a: math.dist(path[j], a[1][2])) if p[3] not in leave]
+                if j < len(todo): line.append((todo[j][1]['pos'], None))
+            if t['back']: line.append((me, None))
+            asks = lambda info, k: (info.get('cost') or [0])[0] == k; at_stop = lambda m: sum(p is None for _, p in line[1:m + 1])      # stops up to point m of the line
+            for k, n in sorted(parts.items(), key=lambda a: -a[1]):
+                first = min([m for m, (_, p) in enumerate(line) if p and asks(p[4], k)] + [m for m, (_, p) in enumerate(line) if m and p is None and at_stop(m) <= len(todo) and any(q[0] == 'Crash Pod' and asks(q[3], k) for q in todo[at_stop(m) - 1][1]['items'])])      # the first pod that wants it
+                own = have.get(k, 0); way = sum(q[1] for _, x in todo[:at_stop(first - 1)] for q in x['items'] if q[0] == k); enough = own + way >= n
+                tell(row(), f'{n} {k}  (you have {own:,}'.replace('have 0', 'have none') + (f', {way} on your route' if way else '') + ')', FG if enough else HOT)
+                spot_ = route.pick_up([a for a, _ in line], LOOT, c.taken | {q[2] for x in t['stops'] for q in x['items']}, k, max(1, n - own - way), first - 1, trip)
+                if spot_ and spot_[0] <= (200 if enough else 1000):      # only if it is worth the way
+                    extra, leg, st = spot_; f = row(); tell(f, f"{sum(q[1] for q in st['items'])} at {st['pos'][0]:.0f}, {st['pos'][1]:.0f}, {max(10, round(extra, -1)):.0f} m extra", DIM if enough else OK)
+                    new = [(leg + .5, leg, st)] + ([] if enough else [(m, m, {'pos': p[2], 'items': [(p[0], p[1], p[3], p[4])]}) for m, (_, p) in enumerate(line) if p and asks(p[4], k)])      # the pods it is for become stops too, so they come after it
+                    small(f, 'Add stop', lambda new=new: add_stops([(todo[at_stop(m)][0] if at_stop(m) < len(todo) else len(t['stops']), x) for _, m, x in sorted(new, key=lambda a: a[0])]), side='right', padx=(4, 0)); copy_one(f, st['pos'], k)
+                elif not enough: tell(row(), 'None close to your route.', DIM)
             if power_: n = max(math.ceil(p / 30) for p in power_); tell(row(), f"{n} Biomass Burner{'s' * (n > 1)}, fuel and some Cable: {len(power_)} pod{'s need' if len(power_) > 1 else ' needs'} power, up to {max(power_)} MW")
         at = me
         for j, (i, x) in enumerate(todo):
