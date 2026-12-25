@@ -10,7 +10,7 @@ EDGE = {'ore': '#7fd8c4', 'short': SHORT, 'out': '#93e07a', 'sink': '#fa9549', '
 
 class Flow:
     LEAST, MOST = .12, 1.6                        # how far you can zoom
-    SAID = 'Drag to move, scroll to zoom, click a box for more'
+    SAID = 'Drag to move, scroll to zoom, click for more'
 
     def __init__(self, r, tr, log, art, picked, moved):
         self.r, self.tr, self.log, self.art, self.picked, self.moved = r, tr, log, art, picked, moved

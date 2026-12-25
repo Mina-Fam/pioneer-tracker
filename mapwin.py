@@ -14,7 +14,7 @@ class Map:
         f = self.f = tk.Frame(r); f.columnconfigure(0, weight=1); f.rowconfigure(0, weight=1)
         c = self.c = tk.Canvas(f, highlightthickness=0, bg='#0b0d12', cursor='fleur', width=300, height=300); c.grid(row=0, column=0, sticky='nswe'); self.b = {}
         self.top = tk.Frame(c, bg='#0b0d12'); self.top.place(relx=1, x=-6, y=6, anchor='ne')
-        for k, t, do in (('me', 'Me', self.home), ('all', 'Whole map', self.whole), ('-', '\u2212', lambda: self.zoom(1.5)), ('+', '+', lambda: self.zoom(1 / 1.5))):
+        for k, t, do in (('me', 'You', self.home), ('all', 'Show all', self.whole), ('-', '\u2212', lambda: self.zoom(1.5)), ('+', '+', lambda: self.zoom(1 / 1.5))):
             self.b[k] = tk.Button(self.top, text=t, command=do, relief='flat', bd=0, padx=8, pady=2, cursor='hand2'); self.b[k].pack(side='left', padx=(1, 0)); self.b[k].said = t
         self.foot = tk.Label(f, anchor='w'); self.foot.grid(row=1, column=0, sticky='we', pady=(3, 0)); self.back = c.create_image(0, 0, anchor='nw')
         c.bind('<Configure>', lambda e: self.later()); c.bind('<Button-1>', self.press); c.bind('<B1-Motion>', self.pull); c.bind('<ButtonRelease-1>', self.drop)
@@ -89,13 +89,13 @@ class Map:
         for j, (n, x, y, text) in reversed(list(enumerate(self.stops))):      # the next one on top
             p, q, s = (x - x0) / k, (y - y0) / k, 11 if j else 14; c.create_oval(p - s, q - s, p + s, q + s, fill='#fa9549' if j else '#ffffff', outline='#0b0d12' if j else '#fa9549', width=2 if j else 3, tags='dot'); c.create_text(p, q, text=n, fill='#0b0d12', font=('Segoe UI', 9 if j else 11, 'bold'), tags='dot'); self.dots.append((p, q, s, text, x, y))
         if self.me:
-            p, q = (self.me[0] - x0) / k, (self.me[1] - y0) / k; c.create_oval(p - 11, q - 11, p + 11, q + 11, outline='#ffffff', width=2, tags='dot'); c.create_oval(p - 6, q - 6, p + 6, q + 6, fill='#3d9bff', outline='#ffffff', width=2, tags='dot'); self.dots.append((p, q, 11, self.tr('You, at the last save'), *self.me[:2]))
+            p, q = (self.me[0] - x0) / k, (self.me[1] - y0) / k; c.create_oval(p - 11, q - 11, p + 11, q + 11, outline='#ffffff', width=2, tags='dot'); c.create_oval(p - 6, q - 6, p + 6, q + 6, fill='#3d9bff', outline='#ffffff', width=2, tags='dot'); self.dots.append((p, q, 11, self.tr('You'), *self.me[:2]))
         self.point(self.hot)
 
     def under(self, e): l = [(math.hypot(d[0] - e.x, d[1] - e.y), n) for n, d in enumerate(self.dots) if math.hypot(d[0] - e.x, d[1] - e.y) <= d[2] + 2]; return self.dots[min(l)[1]] if l else None
     def point(self, e):                           # what is under the mouse
         c = self.c; c.delete('tip'); self.hot = e
-        if not e or not self.at: self.foot.config(text=self.tr('Drag to move, scroll to zoom, click a dot to copy where it is')); return
+        if not e or not self.at: self.foot.config(text=self.tr('Drag to move, scroll to zoom, click for more')); return
         w, h = self.room(); x, y, k = self.at; self.foot.config(text=f'{x + (e.x - w / 2) * k:.0f}, {y + (e.y - h / 2) * k:.0f}'); d = self.under(e); c.config(cursor='hand2' if d else 'fleur')
         if d:
             t = c.create_text(e.x + 14, e.y + 16, text=d[3], anchor='nw', fill='#ffffff', font=('Segoe UI Semibold', 10), tags='tip'); x, y, X, Y = c.bbox(t); dx, dy = min(0, w - X - 8), -(Y - y) - 34 if Y > h - 6 else 0

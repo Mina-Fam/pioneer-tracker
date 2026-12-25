@@ -255,8 +255,8 @@ class Rater:
         """The best reason for a recipe in a few words, counted all the way from ore."""
         l = sorted((v[k], w) for k, w in (('ore', 'less ore'), ('time', 'fewer machines'), ('power', 'less power'))); mine, normal = v['parts']
         good = [f'{abs(round(100 * x))}% {w}' for x, w in l if x <= -.08][:2]; bad = [f'{round(100 * x)}% {w}' for x, w in ((v['ore'], 'more ore'), (v['time'], 'more machines'), (v['power'], 'more power')) if x >= .15][:1]
-        if mine < normal: good.append(f"{normal - mine} part{'s' * (normal - mine > 1)} fewer to bring in")
-        return (', '.join(good) or 'about the same as the normal recipe') + (', but ' + bad[0] if bad else '')
+        if mine < normal: good.append('fewer parts to bring in')
+        return (', '.join(good) or 'About the same as the normal recipe') + (', but ' + bad[0] if bad else '')
 
     def beside(self, k, i, a_minute):
         """What it takes to make this much of a part with one recipe: (machine, how many, MW, [(part, a minute)])."""

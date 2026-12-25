@@ -6,7 +6,6 @@ LINE = {'out': '#93e07a', 'in': flowwin.BELT}
 
 class Plot(flowwin.Flow):
     LEAST, MOST = .6, 24                          # pixels for a metre
-    SAID = 'Drag to move, scroll to zoom, click a row for more. One square is one foundation'
 
     def show(self, key, items, belts, put, chosen, empty):
         """items: {id: {at (x, y), size (wide, high) as it lies, turn, block (from plot.block, or None), art, name, more, lanes {(side, number): (text, wet)}}}, belts: [(from, number, to, number, wet)]."""
