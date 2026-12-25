@@ -294,6 +294,21 @@ class Together(unittest.TestCase):
         p = {'a': (0, 0, 0), 'b': (50, 0, 0), 'c': (100, 0, 90), 'd': (161, 0, 0), 'e': (-900, 5, 0)}; self.assertEqual(T.route.together(p, 60), [['a', 'b', 'c'], ['d'], ['e']]); self.assertEqual(T.route.together(p, 70), [['a', 'b', 'c', 'd'], ['e']]); self.assertEqual(T.route.together({}, 60), [])
 
 
+class FloorPlan(unittest.TestCase):
+    def test_rows_fit(self):
+        import random
+        P = T.plot; random.seed(4)
+        for _ in range(60):
+            l = []
+            for n in range(random.randint(1, 14)):
+                name = random.choice(list(P.SIZE)); m = random.randint(1, 40); b = P.block(name, m, P.usual(name, m), random.randint(1, 4), random.randint(1, 2)); self.assertEqual(len(b['machines']), m); w, h = b['size']
+                self.assertTrue(all(0 <= x and x + w <= b['wide'] and 0 <= y and y + h <= b['high'] for x, y in b['machines'])); l.append((n, random.randint(0, 5), (b['wide'], b['high'])))
+            at = P.shelves(l); r = [(*at[n], *s) for n, _, s in l]; self.assertEqual(len(at), len(l)); self.assertTrue(all(v % 8 == 0 for p in at.values() for v in p))
+            for i, (x, y, w, h) in enumerate(r):
+                for a, b, c, d in r[:i]: self.assertFalse(x < a + c and a < x + w and y < b + d and b < y + h)
+        self.assertEqual(P.floor([(0, 0, 8, 8), (-3, 9, 10, 10)]), (2, 3))
+
+
 class Lines(unittest.TestCase):
     """The drawing of a factory: every part made goes somewhere, and no box is on top of another."""
     def test_random_factories(self):

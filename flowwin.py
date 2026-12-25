@@ -9,6 +9,9 @@ EDGE = {'ore': '#7fd8c4', 'short': SHORT, 'out': '#93e07a', 'sink': '#fa9549', '
 
 
 class Flow:
+    LEAST, MOST = .12, 1.6                        # how far you can zoom
+    SAID = 'Drag to move, scroll to zoom, click a box for more'
+
     def __init__(self, r, tr, log, art, picked, moved):
         self.r, self.tr, self.log, self.art, self.picked, self.moved = r, tr, log, art, picked, moved
         self.pics, self.nodes, self.lines, self.at, self.via, self.put = {}, {}, [], {}, {}, {}; self.key = self.shape = self.chosen = self.wait = self.hold = self.hot = None; self.on = False; self.x = self.y = 0; self.k = 1
@@ -37,20 +40,22 @@ class Flow:
     def room(self): return max(50, self.c.winfo_width()), max(50, self.c.winfo_height())
     def size(self, e): self.later()
     def spot(self, k): return self.put.get(k) or self.at[k]
+    def rect(self, k): return (*self.spot(k), W, H)
+    def snap(self, v): return round(v)
     def tidy(self): self.put.clear(); self.moved(); self.fit = True; self.later()
     def whole(self): self.fit = 'all'; self.later()
     def look(self, low):                          # everything in sight, but never bigger than full size. A big factory starts at its left end, so the words can be read
-        l = [self.spot(k) for k in self.nodes]; w, h = self.room()
+        l = [self.rect(k) for k in self.nodes]; w, h = self.room()
         if not l: return
-        a, b, c, d = min(x for x, _ in l), min(y for _, y in l), max(x for x, _ in l) + W, max(y for _, y in l) + H
-        k = self.k = max(low, min(1, (w - 30) / (c - a), (h - 64) / (d - b))); self.x = (a + c) / 2 - w / 2 / k if (c - a) * k <= w - 20 else a - 15 / k; self.y = (b + d) / 2 - (h + 30) / 2 / k if (d - b) * k <= h - 50 else b - 44 / k
+        a, b, c, d = min(x[0] for x in l), min(x[1] for x in l), max(x[0] + x[2] for x in l), max(x[1] + x[3] for x in l)
+        k = self.k = max(low, min(self.MOST if self.MOST > 2 else 1, (w - 30) / (c - a), (h - 64) / (d - b))); self.x = (a + c) / 2 - w / 2 / k if (c - a) * k <= w - 20 else a - 15 / k; self.y = (b + d) / 2 - (h + 30) / 2 / k if (d - b) * k <= h - 50 else b - 44 / k
 
     def zoom(self, by, x=None, y=None):
-        w, h = self.room(); x, y = (w / 2, h / 2) if x is None else (x, y); n = max(.12, min(1.6, self.k * by)); self.x += x / self.k - x / n; self.y += y / self.k - y / n; self.k = n; self.later()
+        w, h = self.room(); x, y = (w / 2, h / 2) if x is None else (x, y); n = max(self.LEAST, min(self.MOST, self.k * by)); self.x += x / self.k - x / n; self.y += y / self.k - y / n; self.k = n; self.later()
 
     def under(self, e):
         x, y = self.x + e.x / self.k, self.y + e.y / self.k
-        return next((k for k in reversed(list(self.nodes)) if (p := self.spot(k))[0] <= x <= p[0] + W and p[1] <= y <= p[1] + H), None)
+        return next((k for k in reversed(list(self.nodes)) if (p := self.rect(k))[0] <= x <= p[0] + p[2] and p[1] <= y <= p[1] + p[3]), None)
 
     def press(self, e): k = self.under(e); self.hold = [e.x, e.y, k, *(self.spot(k) if k else (self.x, self.y)), False]
     def pull(self, e):
@@ -58,7 +63,7 @@ class Flow:
         x, y, k, a, b, far = self.hold; dx, dy = (e.x - x) / self.k, (e.y - y) / self.k
         if not far and abs(e.x - x) + abs(e.y - y) < 5: return
         self.hold[5] = True
-        if k: self.put[k] = [round(a + dx), round(b + dy)]
+        if k: self.put[k] = [self.snap(a + dx), self.snap(b + dy)]
         else: self.x, self.y = a - dx, b - dy
         self.later()
 
@@ -117,5 +122,5 @@ class Flow:
 
     def point(self, e, again=True):               # the box under the mouse and its belts light up
         k = self.under(e) if e and self.nodes else self.hot if not again else None; self.c.config(cursor='hand2' if k else 'fleur')
-        n = self.nodes.get(k); self.foot.config(text='  '.join([n['name'], *n['more']]) if n else self.tr('Drag to move, scroll to zoom, click a box for more'))
+        n = self.nodes.get(k); self.foot.config(text='  '.join([n['name'], *n['more']]) if n else self.tr(self.SAID))
         if k != self.hot and again: self.hot = k; self.later()
