@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.27
+
+- New languages: Hungarian, Romanian, Bulgarian, Norwegian, Finnish and Vietnamese.
+- Fixed in every language: in POWER, "2 Coal Generators + 1 Water Extractor" was only half translated.
+
 ## 0.1.26
 
 - New languages: Dutch, Polish, Russian, Ukrainian, Turkish, Czech, Japanese and Korean.

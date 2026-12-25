@@ -767,3 +767,4 @@ PHASE {} = FAZA {}
 {} for monsters = {} (potwory)
 uses more power = bierze więcej prądu
 and your machines can already overload it = a twoje maszyny już teraz mogą przeciążyć sieć
+MAM = MAM

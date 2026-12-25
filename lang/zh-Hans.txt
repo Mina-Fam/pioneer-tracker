@@ -767,3 +767,4 @@ PHASE {} = 阶段 {}
 {} for monsters = {} 个因为怪物
 uses more power = 更耗电
 and your machines can already overload it = 而你的机器已经可能过载
+MAM = 分子分析机

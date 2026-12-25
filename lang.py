@@ -81,12 +81,15 @@ def known(t):
 def find(t):
     v = exact.get(t) or (known(t[:-1]) if len(t) > 9 and t[-1] in '.:' else None)      # without the dot, so it cannot end up in the middle
     if v is not None: return v if t in exact else v + ('\u3002' if t[-1] == '.' and now[:2] in ('ja', 'zh') else t[-1])
+    m = re.fullmatch(r'(\W*\d+\.\s+)?(\d[\d.,]* [^+.:]+(?: \+ \d[\d.,]* [^+.:]+)+)', t)      # 3.  2 Coal Generators + 1 Water Extractor
+    if m: return (m.group(1) or '') + ' + '.join(tr(x) for x in m.group(2).split(' + '))
     v = known(t)
     if v is not None: return v
     m = re.fullmatch(r'([\W\d_]*)(.*?)((?:\s+[\d.,]+)?[\s:.!\u25b4\u25be\u25b8\u2713]*)', t, re.S)      # arrows, numbers and dots around it
     if (m.group(1) or m.group(3)) and m.group(2):
         v = known(m.group(2))
         if v is not None: return m.group(1) + v + m.group(3)
+    if re.fullmatch(r'\([^()]+\)', t): return '(' + tr(t[1:-1]) + ')'
     m = re.fullmatch(r'(-?[\d.,]+ x )(.+)', t)
     if m: return m.group(1) + tr(m.group(2))
     for cut in ('\n', '  -  ', '   ', '  or  ', '. ', ': ', ' + ', ',  ', ', '):      # sentence by sentence, then piece by piece

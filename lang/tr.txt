@@ -767,3 +767,4 @@ PHASE {} = EVRE {}
 {} for monsters = canavarlar yüzünden {}
 uses more power = daha çok enerji kullanır
 and your machines can already overload it = ve makinelerin şimdiden aşırı yüklenebilir
+MAM = MAM

@@ -767,3 +767,4 @@ PHASE {} = {}단계
 {} for monsters = 괴물 때문에 {}곳
 uses more power = 전기를 더 써요
 and your machines can already overload it = 지금 기계만으로도 과부하가 걸릴 수 있어요
+MAM = M.A.M.

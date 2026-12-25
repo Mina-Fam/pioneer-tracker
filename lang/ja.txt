@@ -767,3 +767,4 @@ PHASE {} = フェーズ {}
 {} for monsters = モンスターで {} か所
 uses more power = 電力を多く使う
 and your machines can already overload it = 今の機械だけでも過負荷になりかねない
+MAM = MAM

@@ -767,3 +767,4 @@ PHASE {} = 階段 {}
 {} for monsters = {} 個因為怪物
 uses more power = 更耗電
 and your machines can already overload it = 而你的機器已經可能過載
+MAM = 分分儀

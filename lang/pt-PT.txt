@@ -767,3 +767,4 @@ PHASE {} = FASE {}
 {} for monsters = {} por monstros
 uses more power = usa mais energia
 and your machines can already overload it = e as tuas máquinas já a podem sobrecarregar
+MAM = MAM

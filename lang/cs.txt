@@ -767,3 +767,4 @@ PHASE {} = FÁZE {}
 {} for monsters = {} kvůli příšerám
 uses more power = bere víc energie
 and your machines can already overload it = a tvoje stroje už teď můžou síť přetížit
+MAM = MAM
