@@ -39,10 +39,18 @@ def build(groups):
             m = re.search(r'\.Desc_(\w+)_C', x['mProduct'])
             if m and 'Build_%s_C' % m.group(1) in MAKERS: builds['Build_%s_C' % m.group(1)] = k
     watts = {k[:-2]: float(x['mPowerConsumption']) for k, x in every.items() if k.startswith('Build_') and float(x.get('mPowerConsumption') or 0) > 0}
+    for k, x in every.items():                    # machines whose power goes up and down: count the most they take
+        if k.startswith('Build_') and float(x.get('mEstimatedMaximumPowerConsumption') or 0) > 0: watts[k[:-2]] = float(x['mEstimatedMaximumPowerConsumption'])
+    m = re.search(r'Max=([\d.]+)', str(every.get('Desc_Locomotive_C', {}).get('mPowerConsumption'))); watts['Train'] = float(m.group(1)) if m else 110.0
+    slots = {k[:-2]: int(float(x['mProductionShardSlotSize'])) for k, x in every.items() if k.startswith('Build_') and k in MAKERS and float(x.get('mProductionShardSlotSize') or 0) > 0}
+    kit, unlock = {}, {}                          # what a building costs, and the recipe that has to be unlocked for it
+    for k, x in every.items():
+        m = re.search(r'\.Desc_(\w+)_C', x.get('mProduct') or '') if k.startswith('Recipe_') else None; b = m and ('Train' if m.group(1) == 'Locomotive' else 'Build_' + m.group(1))
+        if b and (b in watts or b.startswith('Build_Generator')): kit[b], unlock[b] = dict(items(x['mIngredients'])), k
     make = {k[:-2]: float(x['mPowerProduction']) for k, x in every.items() if k.startswith('Build_Generator') and float(x.get('mPowerProduction') or 0) > 0}
     energy = {short(k): float(x['mEnergyValue']) for k, x in every.items() if float(x.get('mEnergyValue') or 0) > 0}      # MJ in one piece, or in one litre
     water = {k[:-2]: float(x['mSupplementalToPowerRatio']) for k, x in every.items() if k.startswith('Build_Generator') and float(x.get('mSupplementalToPowerRatio') or 0) > 0}      # litres for each MJ
-    return {'watts': watts, 'makes_power': make, 'energy': energy, 'water': water, 'recipes': recipes, 'gives': gives, 'alts': alts, 'builds': builds, 'raw': sorted(raw), 'names': {short(k): x.get('mDisplayName') or k for k, x in every.items() if k.startswith(('Desc_', 'BP_', 'Build_'))}}
+    return {'watts': watts, 'slots': slots, 'kit': kit, 'unlock': unlock, 'makes_power': make, 'energy': energy, 'water': water, 'recipes': recipes, 'gives': gives, 'alts': alts, 'builds': builds, 'raw': sorted(raw), 'names': {short(k): x.get('mDisplayName') or k for k, x in every.items() if k.startswith(('Desc_', 'BP_', 'Build_'))}}
 
 
 def waiting(objs):

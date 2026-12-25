@@ -1,6 +1,6 @@
 """Loot routes for the Satisfactory tracker: what is still out there, the best trip, and markers in a copy of the save.
 loot.json holds every loot spot of the map (facts taken from github.com/GreyHak/sat_sav_parse, game version 1.2)."""
-import hashlib, json, math, os, re, struct, time, uuid, zlib
+import base64, hashlib, json, math, os, re, struct, time, uuid, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLLECT = ['Mercer Sphere', 'Somersloop', 'Blue Power Slug', 'Yellow Power Slug', 'Purple Power Slug', 'Crash Pod']
@@ -50,8 +50,25 @@ def world_nodes(objs, normal):
 SORTS = ['Best', 'Closest', 'Most']
 
 
+WATER = {}
+def water_near(pos, reach=600, up=40):
+    """(metres to the closest water that has room for a Water Extractor, metres it lies lower), or None. Water far below or above does not count."""
+    if not WATER:
+        with open(os.path.join(HERE, 'water.json'), encoding='utf-8') as f: WATER.update(json.load(f))
+        z = zlib.decompress(base64.b64decode(WATER['z'])); WATER['z'] = struct.unpack(f'<{len(z) // 2}h', z)
+    c, w, z = WATER['cell'], WATER['wide'], WATER['z']; high = len(z) // w; best = None
+    i, j, n = int((pos[0] - WATER['x']) // c), int((pos[1] - WATER['y']) // c), reach // c + 1
+    for y in range(max(0, j - n), min(high, j + n + 1)):
+        for x in range(max(0, i - n), min(w, i + n + 1)):
+            if z[y * w + x] == -9999 or abs(z[y * w + x] - pos[2]) > up: continue
+            d = math.hypot(WATER['x'] + (x + .5) * c - pos[0], WATER['y'] + (y + .5) * c - pos[1])
+            if d <= reach and (best is None or d < best[0]): best = d, pos[2] - z[y * w + x]
+    return best
+
+
 def build_spots(nodes, kind, me, sort='Best'):
-    """Nodes of one kind that are close together are one spot: [{'pos', 'pure': [impure, normal, pure], 'size': 1 per normal node, 'far'}]. Best = much of it for the way."""
+    """Nodes of one kind that are close together are one spot: [{'pos', 'pure': [impure, normal, pure], 'size': 1 per normal node, 'far'}]. Best = much of it for the way.
+    Coal needs water: spots next to water come first, and Best is then the one with the most coal, with pure nodes first when it is the same."""
     todo, out = [n for n in nodes if n[0] == kind], []
     while todo:
         g = [todo.pop()]
@@ -60,6 +77,8 @@ def build_spots(nodes, kind, me, sort='Best'):
             for n in near: todo.remove(n); g.append(n)
         pos = tuple(sum(n[2][i] for n in g) / len(g) for i in range(3)); pure = [sum(n[1] == i for n in g) for i in range(3)]
         out.append({'pos': pos, 'pure': pure, 'size': pure[0] / 2 + pure[1] + pure[2] * 2, 'far': dist(me, pos)})
+        if kind == 'Coal': out[-1]['water'] = min(filter(None, (water_near(n[2]) for n in g)), default=None); out[-1]['wet'] = bool(out[-1]['water'] and out[-1]['water'][0] <= 160)
+    if kind == 'Coal': return sorted(out, key=lambda x: (not x['wet'], *{'Best': (-x['size'], -x['pure'][2], x['far']), 'Closest': (x['far'],), 'Most': (-x['size'], x['far'])}[sort]))
     return sorted(out, key={'Best': lambda x: -x['size'] / (x['far'] + 500), 'Closest': lambda x: x['far'], 'Most': lambda x: (-x['size'], x['far'])}[sort])
 
 

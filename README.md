@@ -15,11 +15,11 @@ A small see-through window on top of Satisfactory that reads your save and tells
 ## What it does
 
 - **Building:** what you have and still need for every Space Elevator phase, HUB tier and MAM tree, down to the basic parts. Click an item to count with a special recipe you unlocked.
-- **Power:** warns you before the breaker trips and when generators run low on fuel, and suggests a fix.
+- **Power:** warns you before the breaker trips and when generators run low on fuel, and suggests a fix. The **POWER** page plans ahead: choose what you want to add (a train line, foundries, machines with Somersloops) and it shows the power that takes and the best ways to get it, from where you are and with what you have. The pop-ups can be switched off.
 - **Drives:** which hard drive recipe to pick, and which ones are worth looking for.
 - **Coupons:** what you can put in the AWESOME Sink without missing it later, and what to buy first in the shop.
 - **Routes:** a trip past the loot you want (Somersloops, Mercer Spheres, slugs, crash pods, parts), based on distance, monsters, gas, and how much fits in your inventory. It also shows crash pods on the way, what to pack for them, and what else lies around each stop (parts you need come first), and copies the coordinates.
-- **Build spots:** the best free nodes for oil, coal, geysers and every ore, by distance and amount. Worlds with changed nodes work too. It also has 10 places for a main base, sorted by popular, scenic, resources or distance.
+- **Build spots:** the best free nodes for oil, coal, geysers and every ore, by distance and amount. Coal next to water comes first. Worlds with changed nodes work too. It also has 10 places for a main base, sorted by popular, scenic, resources or distance.
 
 Worlds with other Game Modes work too: the costs of the Space Elevator, the recipes and the power are read from your save.
 
@@ -77,4 +77,5 @@ pythonw tracker.pyw
 - Loot and node positions come from [sat_sav_parse](https://github.com/GreyHak/sat_sav_parse) by GreyHak (GPL-3.0).
 - Recipes, costs and prices come from the documentation files that ship with the game.
 - The order of the MAM research comes from [Archipelago](https://github.com/ArchipelagoMW/Archipelago) (MIT, Copyright (c) 2017 LLCoolDave, 2025 Berserker66, 2022 CaitSith2, 2021 LegendaryLinux).
+- Where the water is comes from [SatisfactoryMapRenderer](https://github.com/Tunefish92/SatisfactoryMapRenderer) (MIT, Copyright (c) 2026 Tunefish).
 - License: [GPL-3.0](LICENSE).

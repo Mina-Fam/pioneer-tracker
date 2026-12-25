@@ -72,4 +72,30 @@ class Routes(unittest.TestCase):
         self.assertNotIn(pod[3], [l[3] for _, l in near]); self.assertTrue(all(d <= 80 for d, _ in near)); self.assertEqual([d for d, _ in near], sorted(d for d, _ in near))
 
 
+    def test_coal_next_to_water(self):
+        nodes = [('Coal', 2, (-1484, 563, 31)), ('Coal', 2, (1227, -270, 80)), ('Coal', 1, (-2755, -1659, -16)), ('Coal', 1, (-2755, -1640, -16)), ('Coal', 1, (-2740, -1659, -16))]
+        l = route.build_spots(nodes, 'Coal', (-1484, 563, 31))      # three normal nodes beat one pure one, and dry coal is last, even when you stand on it
+        self.assertEqual([x['pure'] for x in l], [[0, 3, 0], [0, 0, 1], [0, 0, 1]]); self.assertEqual([x['wet'] for x in l], [True, True, False])
+
+
+class Power(unittest.TestCase):
+    def setUp(self):
+        T.POWER_INFO.update(DRIVES); self.c = T.Counter(); self.c.own, self.c.me, self.c.energy, self.c.making = {'Schematic_1-1_C'}, (-1115, -490, 160), 1, {}
+        self.c.nodes = [('Coal', 2, (-1484, 563, 31)), ('Coal', 2, (-1136, -504, 163)), ('Coal', 2, (-1076, -524, 162))]
+        self.facts = {'made': 100, 'most': 400, 'users': [], 'dry': [], 'loose': [], 'hub': 0, 'all': 0}
+
+    def test_what_to_add(self):
+        l = T.adding(self.c, {'Build_FoundryMk1': [3, True], 'Train': [2, False], 'Build_WaterPump': [1, True], 'Nonsense': [1, False]})
+        self.assertEqual(l, [('Build_FoundryMk1', 3, True, 192), ('Train', 2, False, 220), ('Build_WaterPump', 1, False, 20)])
+
+    def test_only_what_is_unlocked(self):
+        self.assertNotIn('coal', [x[0] for x in T.power_fix(self.c, self.facts)]); self.c.own.add('Schematic_3-1_C')
+        coal = next(x for x in T.power_fix(self.c, self.facts) if x[0] == 'coal'); self.assertIn('Closest coal next to water: -1106, -514', coal[2])
+
+    def test_first_what_you_can_do_now(self):
+        self.c.own.add('Schematic_3-1_C'); order = lambda: [x[0] for x in T.power_fix(self.c, {**self.facts, 'dry': [30]})]
+        self.c.update(IronPlate=9999, IronRod=9999, Wire=9999); self.assertEqual(order(), ['use', 'burn', 'coal'])
+        self.c.update(IronPlateReinforced=9999, Rotor=9999, Cable=9999, CopperSheet=9999); self.assertEqual(order(), ['use', 'coal', 'burn'])
+
+
 if __name__ == '__main__': unittest.main()

@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.22
+
+- New: POWER. Choose what you want to add, like a train line, foundries or machines with Somersloops, and it says how much power that takes and the best ways to get it.
+- Power suggestions look at where you are, the generators you have, what you unlocked and the parts you have. First comes what you can do now, with the coordinates of the closest coal next to water, oil or geyser.
+- Power pop-ups and sounds can be switched off, under POWER or Look.
+
+## 0.1.21
+
+- The power message says machines are idle, instead of that they have nothing to do.
+- Routes: everything in the Also here list shows its exact coordinates.
+- Build spots: coal next to water comes first, sorted by how much coal there is in total, and every coal spot says how far the water is.
+
 ## 0.1.20
 
 - Settings are checked when they are read. A damaged settings file no longer stops the program, and saving can no longer damage it.

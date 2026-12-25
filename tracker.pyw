@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, route, subprocess
 
-VERSION = '0.1.20'
+VERSION = '0.1.22'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -187,11 +187,12 @@ def settings(path):
         try: os.replace(path, path[:-5] + '.broken.json')
         except OSError: pass
         return {}
-    kinds = {'page': str, 'double': bool, 'mini': bool, 'glass': bool, 'picks': dict, 'trip': dict, 'goal': str, 'spot': dict, 'place': list, 'wide': int, 'tall': int, 'high': int, 'look': dict, 'routes': dict, 'worlds': dict}
+    kinds = {'page': str, 'double': bool, 'mini': bool, 'glass': bool, 'picks': dict, 'trip': dict, 'goal': str, 'spot': dict, 'place': list, 'wide': int, 'tall': int, 'high': int, 'look': dict, 'routes': dict, 'worlds': dict, 'adds': dict, 'quiet': bool}
     c = {k: v for k, v in c.items() if k not in kinds or type(v) is kinds[k]}
     p = c.get('place', [0, 0])
     if len(p) not in (2, 3) or any(type(v) not in (int, float) for v in p[:2]) or type((p + [None])[2]) not in (int, float, type(None)): c.pop('place')
     if 'picks' in c: c['picks'] = {k: v for k, v in c['picks'].items() if isinstance(v, str)}
+    if 'adds' in c: c['adds'] = {k: v for k, v in c['adds'].items() if isinstance(v, list) and len(v) == 2 and type(v[0]) is int and 0 < v[0] < 1000 and type(v[1]) is bool}
     ok = {'want': lambda v: isinstance(v, dict), 'km': lambda v: v in route.KM, 'foes': lambda v: v in (0, 1, 2, 3), 'space': lambda v: v in ('now', 'empty', 'off'), 'route': good_route}
     t = {k: v for k, v in c.get('trip', {}).items() if (ok[k](v) if k in ok else type(v) is bool)}
     if 'want' in t: known = {l[0] for l in LOOT}; t['want'] = {k: v for k, v in t['want'].items() if k in known and v in route.STEPS[k in route.COLLECT]}
@@ -286,7 +287,7 @@ def read(path):
     c.phase = int(phase.group(1)) if phase else None
     try: pw = power(s)
     except Exception: pw = ('unknown', 'POWER: could not read it')
-    c.fix = power_fix(c, pw[3]) if len(pw) > 3 and pw[3]['over'] else []; c.trip = pw[0] == 'off'; c.dry = len(pw) > 3 and any(x in (20, 30) for x in pw[3]['dry']); c.short = bool(len(pw) > 3 and pw[3]['over'])
+    c.watt = pw[3] if len(pw) > 3 else {}; c.fix = power_fix(c, pw[3]) if len(pw) > 3 and pw[3]['over'] else []; c.trip = pw[0] == 'off'; c.dry = len(pw) > 3 and any(x in (20, 30) for x in pw[3]['dry']); c.short = bool(len(pw) > 3 and pw[3]['over'])
     return c, int(phase.group(1)) if phase else None, pw
 
 
@@ -685,7 +686,7 @@ def read_drives():
     p, f = docs_path(), os.path.join(DATA, 'drives.json'); stamp = os.path.getmtime(p) if p else None
     try:
         old = kept('drives.json')
-        if 'energy' in old and (not p or old['stamp'] == stamp): return old
+        if 'kit' in old and (not p or old['stamp'] == stamp): return old
     except Exception: pass
     d = {**drives.build(json.load(open(p, encoding='utf-16'))), 'stamp': stamp}
     try: save_json(f, d)
@@ -744,8 +745,8 @@ def power(s):
     n = max(trip or nets, key=lambda n: (n['made'], n['most'])); made, most, now = round(n['made']), round(n['most']), round(n['now'])
     big = max(n['users'], default=(0, '', 1, 1)); big = f"\nBiggest consumption: {info['names'].get(big[1] + '_C', big[1][6:])}, {big[0]:.0f} MW" + (f'\n{big[2]:.3g}x power use (use of Somersloops)' if big[2] > 1.01 else '') if big[0] else ''
     facts = {'made': made, 'most': most, 'now': now, 'over': most > made and not n['battery'], 'users': sorted(n['users'], reverse=True), 'dry': n['dry'], 'loose': loose, 'hub': sum(b'.Build_GeneratorIntegratedBiomass_C_' in x and x.rsplit(b'_', 1)[1].isdigit() for x in d), 'all': sum(bool(re.search(rb'\.Build_Generator\w+?_C_\d+$', x)) for x in d)}; mins = min((m for x in nets for m in x['mins']), default=None)
-    total = round(n['most'] + sum(x[0] for x in n['idle'])); facts['rest'] = total if total > made and not n['battery'] else 0
-    rest = f"\n{len(n['idle'])} machine{'s have' if len(n['idle']) > 1 else ' has'} nothing to do and {'are' if len(n['idle']) > 1 else 'is'} not counted. If everything runs at once: {total} MW" if facts['rest'] and n['idle'] else ''
+    total = round(n['most'] + sum(x[0] for x in n['idle'])); facts['total'] = total; facts['rest'] = total if total > made and not n['battery'] else 0
+    rest = f"\n{len(n['idle'])} machine{'s are' if len(n['idle']) > 1 else ' is'} idle and not counted. If everything runs at once: {total} MW" if facts['rest'] and n['idle'] else ''
     gens, on, empty = (sum(x[k] for x in nets) for k in ('gens', 'on', 'empty'))
     if trip:
         return 'off', (f'BREAKER TRIPPED - {made} MW made, up to {most} needed{big}{rest}' if facts['over'] else f'POWER OFF - pull the lever to turn it on\nThe breaker tripped. You make {made} MW and the machines with work need up to {most}, so it can go back on.{rest}'), None, facts
@@ -764,15 +765,44 @@ def power(s):
 
 CALM = 60      # seconds the bar stays orange when the power is almost full, then it is green again until it gets worse
 POWER_INFO = {}
-# what a power plant costs, from the game's own files. Coal: 45 water a minute per generator, a Water Extractor gives 120 and takes 20 MW itself
-PLANT = {'burn': Counter(IronPlate=15, IronRod=15, Wire=25), 'coal': Counter(IronPlateReinforced=20, Rotor=10, Cable=30), 'pump': Counter(CopperSheet=20, IronPlateReinforced=10, Rotor=10),
-         'fuel': Counter(Motor=15, SteelPlateReinforced=15, CopperSheet=30, Rubber=50, HighSpeedWire=50)}
+
+
+
+ADDS = ['Build_SmelterMk1', 'Build_ConstructorMk1', 'Build_AssemblerMk1', 'Build_FoundryMk1', 'Build_ManufacturerMk1', 'Build_OilRefinery', 'Build_Packager', 'Build_Blender', 'Build_HadronCollider', 'Build_Converter', 'Build_QuantumEncoder',
+        'Build_MinerMk1', 'Build_MinerMk2', 'Build_MinerMk3', 'Build_WaterPump', 'Build_OilPump', 'Build_FrackingSmasher', 'Build_ResourceSink', 'Build_TruckStation', 'Train', 'Build_TrainStation', 'Build_TrainDockingStation', 'Build_DroneStation', 'Build_PipeHyperStart', 'Build_RadarTower']
+
+
+def unlocked(c):
+    """The recipes this player has, buildings too."""
+    return {r for k in c.own for r in POWER_INFO['gives'].get(k, ())}
+
+
+def now_first(c, way):
+    """Sorts ways to get power: what stands there already, then what can be built from the parts in store, then the ones with the fewest parts missing. A part your machines make counts half."""
+    kind, text, _, miss = way; self_run = ['fuel', 'geyser', 'coal', 'atom', 'burn', 'slow'].index(kind) if kind != 'use' else 0
+    if kind == 'use': return 0, 0, 0
+    if kind == 'atom' or kind == 'burn' and int(text.split()[0]) > 10: return 4, 0, self_run      # nobody wants to feed that many burners
+    if not miss: return 2 if kind == 'slow' else 1, 0, self_run
+    made = {a for (_, k) in getattr(c, 'making', ()) if k in POWER_INFO['recipes'] for a, _ in POWER_INFO['recipes'][k]['out']}
+    return 3, sum(n / (n + max(0, c[i])) * (.5 if i in made else 1) for i, n in miss.items()), self_run
+
+
+def adding(c, adds):
+    """[(building, how many, with Somersloops, MW)] for what the player wants to add. Somersloops in every slot make it twice as fast for four times the power."""
+    return [(k, n, bool(two and POWER_INFO['slots'].get(k)), n * POWER_INFO['watts'][k] * c.energy * (4 if two and POWER_INFO['slots'].get(k) else 1)) for k, (n, two) in adds.items() if k in POWER_INFO['watts']]
 
 
 def power_fix(c, facts):
     """[(kind, short text, explanation, {part still missing: amount})]: ways to stop the breaker from tripping, for what this player has unlocked and stored."""
     made, most, users = facts['made'], facts['most'], facts['users']; gap = most - made; out = []
-    if gap <= 0 or not users: return out
+    if gap <= 0: return out
+    can, me, nodes = unlocked(c), getattr(c, 'me', None), getattr(c, 'nodes', None) or []; c.spots = {}; K = POWER_INFO['kit']; W = POWER_INFO['watts']
+
+    def spot(kind, enough, what):                 # the closest place that has enough of it, or else the biggest one
+        l = route.build_spots(nodes, kind, me, 'Closest') if me else []; l = [x for x in l if kind != 'Coal' or x['wet']]; good = [x for x in l if x['size'] >= enough]
+        if not l: return ''
+        x = good[0] if good else max(l, key=lambda x: x['size']); c.spots[kind] = x['pos']
+        return f" {'Closest' if good else 'No single place has enough. Biggest'} {what}: {x['pos'][0]:.0f}, {x['pos'][1]:.0f} ({route.where(me, x['pos'])})."
 
     def add(kind, text, why, cost): out.append((kind, text, why, {k: n - c[k] for k, n in cost.items() if n > c[k]}))
     def many(cost, n): return Counter({k: v * n for k, v in cost.items()})
@@ -786,12 +816,30 @@ def power_fix(c, facts):
         if more >= gap: gap = 0
         else: gap -= more
     P, E = POWER_INFO['makes_power'], POWER_INFO['energy']; burn, coal, fuel = (P['Build_Generator' + k] for k in ('Biomass_Automated', 'Coal', 'Fuel')); wet = coal * 60 * POWER_INFO['water']['Build_GeneratorCoal'] / 1000; pump = POWER_INFO['watts']['Build_WaterPump'] * c.energy
-    n = math.ceil(gap / burn); n and add('burn', f'{n} more Biomass Burner' + 's' * (n > 1), f'Adds {n * burn:.0f} MW. Quick to place, but you have to keep feeding them: {n * burn * 60 / E["Biofuel"]:.0f} Solid Biofuel a minute at full use.', many(PLANT['burn'], n))
-    if gap and 'Schematic_3-1_C' in c.own:
-        n = next(n for n in range(1, 10000) if n * coal - math.ceil(n * wet / 120) * pump >= gap or n == 9999); w = math.ceil(n * wet / 120)
-        add('coal', f'{n} Coal Generator' + 's' * (n > 1) + f' + {w} Water Extractor' + 's' * (w > 1), f'Adds {n * coal - w * pump:.0f} MW after the water. Runs by itself on {n * coal * 60 / E["Coal"]:.0f} coal and {n * wet:.0f} water a minute.', many(PLANT['coal'], n) + many(PLANT['pump'], w))
-    if gap and 'Schematic_5-5_C' in c.own:
-        n = math.ceil(gap / fuel); add('fuel', f'{n} Fuel Generator' + 's' * (n > 1), f'Adds {n * fuel:.0f} MW. Runs by itself on {n * fuel * 60 / E["LiquidFuel"] / 1000:.0f} fuel a minute.', many(PLANT['fuel'], n))
+    n = math.ceil(gap / burn); n and add('burn', f'{n} more Biomass Burner' + 's' * (n > 1), f'Adds {n * burn:.0f} MW. Quick to place, but you have to keep feeding them: {n * burn * 60 / E["Biofuel"]:.0f} Solid Biofuel a minute at full use.', many(K['Build_GeneratorBiomass_Automated'], n))
+    if gap and 'Recipe_GeneratorCoal_C' in can:
+        mk = 3 if 'Recipe_MinerMk3_C' in can else 2 if 'Recipe_MinerMk2_C' in can else 1; each = 60 * 2 ** (mk - 1); eat = coal * 60 / E['Coal']; dig = W[f'Build_MinerMk{mk}'] * c.energy
+        for n in range(1, 10000):
+            w, m = math.ceil(n * wet / 120), math.ceil(n * eat / each)
+            if n * coal - w * pump - m * dig >= gap: break
+        add('coal', f'{n} Coal Generator' + 's' * (n > 1) + f' + {w} Water Extractor' + 's' * (w > 1), f'Adds {n * coal - w * pump - m * dig:.0f} MW after the water and the mining. Runs by itself on {n * eat:.0f} coal and {n * wet:.0f} water a minute.' + spot('Coal', n * eat / each, 'coal next to water'), many(K['Build_GeneratorCoal'], n) + many(K['Build_WaterPump'], w))
+    if gap and 'Recipe_GeneratorFuel_C' in can:
+        r = POWER_INFO['recipes']['Recipe_LiquidFuel_C']; eat = fuel * 60 / E['LiquidFuel'] / 1000; out_, in_ = (r[k][0][1] * 60 / r['time'] for k in ('out', 'in'))
+        for n in range(1, 10000):
+            f = math.ceil(n * eat / out_ - 1e-6); oil = n * eat / out_ * in_; p = math.ceil(oil / 120 - 1e-6); net = n * fuel - (f * W['Build_OilRefinery'] + p * W['Build_OilPump']) * c.energy
+            if net >= gap: break
+        s = lambda n, w: f'{n} {w}' + 's' * (n > 1)
+        add('fuel', s(n, 'Fuel Generator'), f'With {s(f, "Refiner" + ("y" if f < 2 else "ie"))} and {s(p, "Oil Extractor")}. Adds {net:.0f} MW after those. Runs by itself on {oil:.0f} oil a minute.' + spot('LiquidOil', oil / 120, 'oil'), many(K['Build_GeneratorFuel'], n) + many(K['Build_OilRefinery'], f) + many(K['Build_OilPump'], p))
+    if gap and me and 'Recipe_GeneratorGeoThermal_C' in can:
+        l, got = [], 0
+        for x in sorted((x for x in nodes if x[0] == 'Geyser'), key=lambda x: route.dist(me, x[2])):
+            l.append(x); got += 100 * 2 ** x[1]
+            if got >= gap: break
+        if l: c.spots['Geyser'] = l[0][2]; add('geyser', f'{len(l)} Geothermal Generator' + 's' * (len(l) > 1), f'Adds {got:.0f} MW on average, it goes up and down. Needs no fuel. Closest geyser: {l[0][2][0]:.0f}, {l[0][2][1]:.0f} ({route.where(me, l[0][2])}).', many(K['Build_GeneratorGeoThermal'], len(l)))
+    if gap and 'Recipe_GeneratorNuclear_C' in can:
+        n = math.ceil(gap / (P['Build_GeneratorNuclear'] - 2 * pump)); add('atom', f'{n} Nuclear Power Plant' + 's' * (n > 1) + f' + {2 * n} Water Extractors', f'Adds {n * (P["Build_GeneratorNuclear"] - 2 * pump):,.0f} MW. Needs Uranium Fuel Rods, and you have to store the waste.', many(K['Build_GeneratorNuclear'], n) + many(K['Build_WaterPump'], 2 * n))
+    out.sort(key=lambda x: now_first(c, x))
+    if not users: return out
     mw, k, loops, speed = users[0]; rest = most - mw; name = POWER_INFO['names'].get(k + '_C', k[6:])
     if made > rest and (to := speed * ((made - rest) / mw) ** (1 / 1.321929)) >= .1:
         add('slow', f'Slow the {name} down to {int(to * 100)}%', f'Builds nothing. It is at {speed * 100:.0f}% now and takes {mw:.0f} of the {most} MW.', {})
@@ -856,8 +904,9 @@ def gui():
     HOT, INK = '#e8622c', '#08080c'   # orange-red = warning, RED = out of fuel or power off
     TALL = 330                                    # tallest the list gets before it scrolls
     WIDE, SMALL = 390, 310                        # full width, mini strip width
-    costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Ranking', 'Waiting']; tabs['ROUTE'] = ['Pick', 'Stops', 'Spots']; tabs['SINK'] = ['Sink', 'Shop']; tabs['LOOK'] = ['Look']; rater = drives.Rater(load_drives())
+    costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Ranking', 'Waiting']; tabs['ROUTE'] = ['Pick', 'Stops', 'Spots']; tabs['WATT'] = ['Power']; tabs['SINK'] = ['Sink', 'Shop']; tabs['LOOK'] = ['Look']; rater = drives.Rater(load_drives())
     cfg = settings(CFG)
+    adds, quiet = cfg.get('adds') or {}, bool(cfg.get('quiet'))      # what to add to the power plan; no power pop-ups and sounds
     trip_was = cfg.get('trip') or {}
     HIGH = cfg.get('high')                         # how tall the whole window was dragged, None = as tall as the page needs
     WIDE, TALL = max(340, min(900, cfg.get('wide', WIDE))), max(100, min(1400, cfg.get('tall', TALL)))      # the size chosen with the grip
@@ -999,6 +1048,54 @@ def gui():
         now = look['own'].get(p) or dict(zip(PARTS, THEMES[look['theme']]))[p]; c = colorchooser.askcolor(now, parent=r, title=f'Colour for: {p}')[1]
         if c: relook(own={**look['own'], p: c})
 
+    def pop_switch():                             # one switch for every power message; the power bar itself stays
+        def flip_():
+            nonlocal quiet
+            quiet = not quiet
+            if quiet and st8['alert']: st8['alert'] = False; news.grid_forget()
+            changed()
+        f = row(2); small(f, 'On' if not quiet else 'Off', flip_, not quiet); tell(row(), 'Nothing pops up for power. The power bar still shows it.' if quiet else 'It pops up when the power needs you.', DIM)
+
+    def power_page(c):                            # what there is, what the player wants to add, and the best ways to get the power for it
+        facts = getattr(c, 'watt', None) or {}; I = POWER_INFO or POWER_INFO.update(load_drives()) or POWER_INFO; can = unlocked(c); made, total = facts.get('made', 0), facts.get('total', 0); st8['title'] = 'Power plan'
+        sleep = round(sum(facts.get('dry', ())) + sum(mw for mw, _ in facts.get('loose', ()))); name = lambda k: 'Train' if k == 'Train' else I['names'].get(k + '_C') or k[6:]
+        title('YOUR POWER', size=10); tell(row(), f'You make {made:,} MW now' + (f', {made + sleep:,} if every generator runs.' if sleep else '.')); tell(row(), f'All your machines together need up to {total:,} MW.')
+        title('WHAT DO YOU WANT TO ADD?', size=10); l = [k for k in ADDS if k in I['watts']]; open_ = [k for k in l if I['unlock'].get(k) in can]; shut = [k for k in l if k not in open_]
+        def flip_(k): adds.pop(k) if k in adds else adds.update({k: [1, False]}); changed()
+        def line_(): [adds.setdefault(k, [n, False]) for k, n in (('Train', 1), ('Build_TrainStation', 2), ('Build_TrainDockingStation', 2))]; changed()
+        shown = open_ + (shut if st8.get('locked') else [k for k in shut if k in adds]); f = row(2, 'grid'); columns(f, 3)
+        for i, k in enumerate(shown):
+            put(make(tk.Button, f, do=lambda k=k: flip_(k), text=name(k), bg=SEL if k in adds else BTN, fg=OR if k in adds else FG if k in open_ else '#8ab8ea', font=('Segoe UI Semibold', 9), pady=3, wraplength=(WIDE - 40) // 3), 'grid', row=i // 3, column=i % 3, sticky='nswe', padx=1, pady=1)
+        f = row(4); small(f, 'A whole train line', line_)
+        if shut: small(f, 'Hide what is locked' if st8.get('locked') else 'Show what is locked', lambda: (st8.update(locked=not st8.get('locked')), changed()))
+        if adds: small(f, 'Clear', lambda: (adds.clear(), changed()))
+        l = adding(c, adds); more = sum(x[3] for x in l)
+        def count(k, n): adds.pop(k) if adds[k][0] + n < 1 else adds[k].__setitem__(0, min(999, adds[k][0] + n)); changed()
+        def two_(k): adds[k][1] = not adds[k][1]; changed()
+        for k, n, two, mw in l:
+            f = row(6); [small(f, t, lambda k=k, v=v: count(k, v), side='right', padx=(4, 0)) for t, v in (('+10', 10), ('+', 1), ('\u2212', -1))]; tell(f, f'{n} {name(k)}', FG if k in open_ else '#8ab8ea', True)
+            f = row(); tell(f, f'{mw:,.0f} MW' + (' at full pull, 25 when it waits' if k == 'Train' else ''), LEFT)
+            if I['slots'].get(k): f = row(2); need = n * I['slots'][k]; small(f, 'Somersloops', lambda k=k: two_(k), two); tell(f, f"Takes {need}, you have {c['WAT1']}" if two else '2x the parts, 4x the power', DIM if not two or need <= c['WAT1'] else HOT)
+        if any(k not in open_ for k, *_ in l): tell(row(4), 'Blue is not unlocked yet.', '#8ab8ea')
+        if any(k.startswith('Build_Train') or k == 'Train' for k in adds): tell(row(4), 'The track carries the power from station to station, so you only need power at one end.', DIM)
+        need = round(total + more); gap = need - made; plan = need if gap > 0 else made + 100
+        title(f'WITH THIS YOU NEED {need:,} MW' if l else 'RIGHT NOW', size=10)
+        if gap > 0: tell(row(), f'That is {gap:,} MW more than you make now.', HOT); st8['next'] = [('Power still to make', f'{gap:,} MW')]
+        else: tell(row(), f'You have enough. {-gap:,} MW is left' + (' after this.' if l else '.'), OK); st8['next'] = [('Power left', f'{-gap:,} MW')]
+        ways = power_fix(c, {'dry': [], 'loose': [], 'hub': 0, 'all': 0, **facts, 'made': made, 'most': plan, 'users': [] if l or gap <= 0 else facts.get('users', [])})
+        title('HOW TO GET IT, BEST FIRST' if gap > 0 else 'IF YOU WANT 100 MW MORE, BEST FIRST', size=10); short = bool(ways) and ways[0][0] == 'use' and 'short' in ways[0][2]
+        for i, (kind, text, why, miss) in enumerate(ways):
+            f = row(6); at = getattr(c, 'spots', {}).get({'coal': 'Coal', 'fuel': 'LiquidOil', 'geyser': 'Geyser'}.get(kind))
+            if at: copy_one(f, at, 'power' + kind)
+            tell(f, f'{i + 1}.  {text}', OK if not miss else FG, True, **({} if not at else {})); tell(row(), why, DIM)
+            if miss: tell(row(), 'Still to make: ' + ', '.join(f'{math.ceil(n):,} {costs["names"].get(k, k)}' for k, n in miss.items()), LEFT)
+            elif kind not in ('use', 'slow'): tell(row(), 'You have all the parts.', OK)
+            if not i and short and len(ways) > 1: tell(row(4), 'And then one of these:', OR)
+        later = next((t for k, t in (('Build_GeneratorCoal', 'Coal Power (Tier 3)'), ('Build_GeneratorFuel', 'Fuel Generators (Tier 5 or 6)'), ('Build_GeneratorNuclear', 'Nuclear Power (Tier 8)')) if I['unlock'].get(k) not in can), None)
+        if later: tell(row(6), f'Later: {later}.', '#8ab8ea')
+        title('POWER POP-UPS AND SOUNDS', size=10); pop_switch()
+        return set()
+
     def look_page():
         st8['title'] = 'Look'; wide = lambda n: (lambda f: (columns(f, n), f)[1])(row(2, 'grid'))
         def pick(l, n, on, do, colours=None):
@@ -1014,9 +1111,10 @@ def gui():
         if look['own']: small(row(4), 'Back to the theme colours', lambda: relook(own={}))
         title('PANEL WHEN SEE-THROUGH IS ON'); pick(PANEL, 4, lambda k: k == look['panel'], lambda k: relook(panel=k))
         title('TEXT SIZE'); pick(SIZES, 4, lambda k: k == look['size'], lambda k: relook(size=k))
-        names = {'Power bar': 'POWER', 'TIERS': 'TIERS', 'MAM': 'MAM', 'DRIVES': 'DRIVES', 'ROUTES': 'ROUTE', 'COUPONS': 'SINK', 'Bottom line': 'HINT'}
+        names = {'Power bar': 'POWER', 'TIERS': 'TIERS', 'MAM': 'MAM', 'DRIVES': 'DRIVES', 'ROUTES': 'ROUTE', 'POWER': 'WATT', 'COUPONS': 'SINK', 'Bottom line': 'HINT'}
         title('WHAT TO SHOW'); pick(names, 3, lambda k: names[k] not in look['hide'], lambda k: relook(hide=[x for x in look['hide'] if x != names[k]] + ([] if names[k] in look['hide'] else [names[k]])))
-        if 'POWER' in look['hide']: tell(row(2), 'Power warnings still pop up when something is wrong.', DIM)
+        title('POWER POP-UPS AND SOUNDS'); pop_switch()
+        if 'POWER' in look['hide'] and not quiet: tell(row(2), 'Power warnings still pop up when something is wrong.', DIM)
         small(row(8), 'Reset the whole look', lambda: relook(theme='Night', own={}, size='Normal', panel='Medium', hide=[]))
         title('ABOUT'); tell(row(), f'Version {VERSION}'); f = row(4); small(f, 'Look for a new version', lambda: webbrowser.open(PAGE + '/releases')); small(f, 'Report a problem', lambda: webbrowser.open(PAGE + '/issues'))
         tell(row(2), 'Both open a page in your browser. The tracker itself never goes online.', DIM)
@@ -1066,7 +1164,7 @@ def gui():
         hint_off(); st8['shown'] = False; news.grid_forget(); u.ShowWindow(hwnd, 0); u.ShowWindow(hback, 0)
 
     def remember():
-        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'look': look})
+        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'adds': adds, 'quiet': quiet, 'look': look})
         except OSError: pass
 
     def changed():                                # another page or plan: new list, no announcements
@@ -1255,8 +1353,7 @@ def gui():
             if x._cls is tk.Frame: end(x)
 
     def fix_box(c):                               # how to get the power safe again: the best way for this player, the others after a click
-        goal = cfg.get('goal', 'Balanced'); like = {'Simple': 'burn fuel coal slow', 'Less ore': 'burn slow coal fuel', 'Less power': 'slow fuel coal burn'}.get(goal, 'fuel coal burn slow').split()
-        l = sorted(c.fix, key=lambda f: (f[0] != 'use', bool(f[3]), like.index(f[0]) if f[0] in like else 0)); on = st8['fix']; wrap = WIDE - 24
+        l = c.fix; on = st8['fix']; wrap = WIDE - 24
         def say(text, col, bold=False, **k): put(make(tk.Label, nav, text=text, fg=col, font=('Segoe UI Semibold', 10 if bold else 9), justify='left', anchor='w', wraplength=wrap), 'pack', fill='x', **k)
         def flip_(): st8['fix'] = not on; changed()
         put(make(tk.Button, nav, do=flip_, text=('\u25be  ' if on else '\u25b8  ') + 'FIX: ' + l[0][1], bg=SEL if on else BTN, fg=OR, font=('Segoe UI', 10, 'bold'), pady=4, padx=8, anchor='w', justify='left', wraplength=WIDE - 30), 'pack', fill='x', pady=(0, 4))
@@ -1266,27 +1363,27 @@ def gui():
             say(why + ('  Still to make: ' + ', '.join(f'{num(n)} {costs["names"].get(k, k)}' for k, n in miss.items()) + '.' if miss else '  You have all the parts.' if kind not in ('slow', 'use') else ''), DIM, pady=(0, 3))
         where = next((k for f, k in (('fuel', 'LiquidOil'), ('coal', 'Coal')) if any(x[0] == f for x in l)), None)
         if where and 'ROUTE' not in look['hide']: put(make(tk.Button, nav, do=lambda: (spot.update(kind=where), st8.update(tab='ROUTE'), go('Spots')), text='BEST PLACE TO BUILD IT', bg=BTN, fg=OR, font=('Segoe UI Semibold', 10), pady=2), 'pack', fill='x', pady=(2, 4))
-        say(('Then pull the lever at a generator or power pole to switch the power back on.' if c.trip else 'Counted for all machines running at the same time.') + f'  Picked for "{goal}", you can change that under DRIVES.', DIM, pady=(0, 5))
+        say(('Then pull the lever at a generator or power pole to switch the power back on.' if c.trip else 'Counted for all machines running at the same time.') + '  First what you can do now, with what you have. More under POWER.', DIM, pady=(0, 5))
 
     def draw_nav(c):
         start(nav)
         if c.fix: fix_box(c)
         made, used = biofuel(c, costs, rater.d) if c.dry else (0, [])      # burners without fuel: what is in store for them
         if made: put(make(tk.Label, nav, text=f'You can make {made:,} Solid Biofuel from what you have: ' + ', '.join(f'{n:,} {costs["names"].get(i, i)}' for n, i in used) + '.', fg=OR, font=('Segoe UI Semibold', 9), justify='left', anchor='w', wraplength=WIDE - 24), 'pack', fill='x', pady=(0, 5))
-        n_top = [x for x in ('DRIVES', 'ROUTE', 'SINK') if x not in look['hide']]; top = put(make(tk.Frame, nav), 'pack', fill='x'); columns(top, 1)
+        n_top = [x for x in ('DRIVES', 'ROUTE', 'WATT', 'SINK') if x not in look['hide']]; top = put(make(tk.Frame, nav), 'pack', fill='x'); columns(top, 1)
         def button(where, text, on, cmd, row, col, big, done=False):
             bg, fg = (SEL, OR) if on else (BTN, OK if done else DIM)
             put(make(tk.Button, where, do=cmd, text=text, bg=bg, fg=fg, font=('Segoe UI', 11 if big else 10, 'bold'), pady=4 if big else 2), 'grid', row=row, column=col, sticky='we', padx=1, pady=1)
         building = st8['tab'] in ('PHASES', 'TIERS', 'MAM')
         if building: cfg['build'] = st8['tab']
         def menu_(): st8['menu'] = not st8['menu']; changed()
-        name = {'ROUTE': 'ROUTES', 'DRIVES': 'DRIVES', 'SINK': 'COUPONS', 'LOOK': 'LOOK'}.get(st8['tab'], 'BUILDING')
+        name = {'ROUTE': 'ROUTES', 'WATT': 'POWER', 'DRIVES': 'DRIVES', 'SINK': 'COUPONS', 'LOOK': 'LOOK'}.get(st8['tab'], 'BUILDING')
         button(top, ('SECTION' if st8['menu'] or not st8['picked'] else name) + ('  \u25b4' if st8['menu'] else '  \u25be'), True, menu_, 0, 0, True)
         if st8['menu']:                           # dropped down: the choices, it closes when one is picked
             first = cfg.get('build') if cfg.get('build') and cfg.get('build') not in look['hide'] else 'PHASES'
-            for i, (text, t) in enumerate([('BUILDING', first)] + [({'ROUTE': 'ROUTES', 'SINK': 'COUPONS'}.get(t, t), t) for t in n_top]):
+            for i, (text, t) in enumerate([('BUILDING', first)] + [({'ROUTE': 'ROUTES', 'WATT': 'POWER', 'SINK': 'COUPONS'}.get(t, t), t) for t in n_top]):
                 put(make(tk.Button, top, do=lambda t=t: go(tab=t), text=text, bg=BTN, fg=OR if text == name and st8['picked'] else FG, font=('Segoe UI Semibold', 10), pady=3), 'grid', row=i + 1, column=0, sticky='we', padx=(18, 1), pady=1)
-        if st8['tab'] == 'LOOK' or not st8['picked']: return end(nav)
+        if st8['tab'] in ('LOOK', 'WATT') or not st8['picked']: return end(nav)
         if building:
             l = [t for t in ('PHASES', 'TIERS', 'MAM') if t not in look['hide']]; mid = put(make(tk.Frame, nav), 'pack', fill='x', pady=(4, 0)); columns(mid, len(l))
             for i, t in enumerate(l): button(mid, t, t == st8['tab'], lambda t=t: go(tab=t), 0, i, False)
@@ -1676,7 +1773,7 @@ def gui():
         small(f, 'Sort: ' + spot['sort'], lambda: (spot.update(sort=route.SORTS[(route.SORTS.index(spot['sort']) + 1) % 3]), changed()), 'main')
         need = {'LiquidOil': ('Recipe_OilPump_C', 'Oil Processing (Tier 5)'), 'Coal': ('Recipe_GeneratorCoal_C', 'Coal Power (Tier 3)'), 'Geyser': ('Recipe_GeneratorGeoThermal_C', 'Geothermal Generator (MAM, Caterium)')}.get(kind)
         if need and need[0] not in can: tell(row(4), f'You still have to unlock {need[1]}.', HOT)
-        if kind == 'Coal': tell(row(4), 'Coal Generators need water too, so pick one close to a lake or the sea.', DIM)
+        if kind == 'Coal': tell(row(4), 'Coal Generators need water, so spots next to water come first. Best: the most coal in total.', DIM)
         if c.odd: tell(row(4), 'This world has its own nodes. They are read from your save.', DIM)
         if not l: title('None left', OK, 11)
         for i, x in enumerate(l):
@@ -1687,6 +1784,7 @@ def gui():
             elif kind == 'Geyser': text = f"{n * 200:,.0f} MW on average, needs no fuel"
             else: text = f"{n * each:,.0f} a minute with Miner Mk.{mk}"
             tell(row(), text, OK)
+            if kind == 'Coal': a = x['water']; tell(row(), f"Water {max(10, round(a[0], -1)):.0f} m away" + (f", {a[1]:.0f} m lower" if a[1] >= 5 else f", {-a[1]:.0f} m higher" if a[1] <= -5 else '') if a else 'No water close by', '#8ab8ea' if x['wet'] else '#e39a80')
             if not i: st8['next'] = [(f"{x['pos'][0]:.0f}, {x['pos'][1]:.0f}", route.where(c.me, x['pos'])), (nice.get(kind, kind) + ': ' + about(x), '')]
         return set()
 
@@ -1752,10 +1850,11 @@ def gui():
             use = sum(p[0] in short for _, p in l); soon = sum(p[0] in later and p[0] not in short for _, p in l); rank = lambda k: 0 if k in short else 1 if k in later else 2
             if not l or not unfold(('also', key_), f"Also here: {len(l)} more thing{'s' * (len(l) != 1)}" + (f', {use} you need now' if use else '') + (f', {soon} for later' if soon else ''), OK if use else LATER if soon else DIM): return
             for off, p in sorted(l, key=lambda a: rank(a[1][0])):
-                yes = p[3] in extra_; f = row(3); tell(f, f'{p[1]} {p[0]}', (OK, LATER, FG)[rank(p[0])], True); tell(f, route.where(pos, p[2]) if off >= 10 else 'right here', DIM)
+                yes = p[3] in extra_; f = row(3); tell(f, f'{p[1]} {p[0]}', (OK, LATER, FG)[rank(p[0])], True)
                 if i is not None: small(f, 'Take it', lambda p=p: take(i, p), yes, side='right', padx=(4, 0))
                 copy_one(f, p[2], p[3]); note = [w for w in route.warnings({'items': [(p[0], p[1], p[3], p[4])]}, have) if w not in known]
-                if rank(p[0]) < 2: tell(row(), f'you need {short[p[0]]:,} more now' if p[0] in short else f'{later[p[0]]:,} more for later', (OK, LATER)[rank(p[0])])
+                g = row(); tell(g, f'{p[2][0]:.0f}, {p[2][1]:.0f}', FG); off >= 10 and tell(g, route.where(pos, p[2]), DIM)
+                if rank(p[0]) < 2: tell(g, f'you need {short[p[0]]:,} more now' if p[0] in short else f'{later[p[0]]:,} more for later', (OK, LATER)[rank(p[0])])
                 if note: tell(row(), ', '.join(note), '#e39a80')
         def on_the_way(j):
             for off, p in sorted(pods.get(j, ()), key=lambda a: math.dist(path[j], a[1][2])):
@@ -1822,6 +1921,7 @@ def gui():
         page, done = st8['page'], set(); route_check(c)
         if st8['resume'] and trip['route'] and route_left(c): sloop.grid_remove(); return finish(half_done(c), 'Later keeps it under ROUTES, My route')
         if st8['tab'] == 'ROUTE': sloop.grid_remove(); return finish(pick_page(c) if page == 'Pick' else spots_page(c) if page == 'Spots' else stops_page(c), 'Straight line distances, from where you were at the last save')
+        if st8['tab'] == 'WATT': sloop.grid_remove(); return finish(power_page(c), 'Counted for everything running at the same time')
         if st8['tab'] == 'LOOK': sloop.grid_remove(); return finish(look_page(), 'Changes are saved right away')
         if st8['tab'] == 'DRIVES': sloop.grid_remove(); return finish(drives_page(c, page), 'Compared with the normal recipe, all the way from ore')
         if st8['tab'] == 'SINK': sloop.grid_remove(); return finish(sink_page(c) if page == 'Sink' else shop_page(c), 'Prices and points come from the game files')
@@ -1920,11 +2020,12 @@ def gui():
         if warn: msg.append('POWER ALMOST FULL')
         st8['near'] = near
         if pw[0] in ('ok', 'risk') and was == 'off': msg.append('Power is back on')
+        if quiet: msg = []
         alarm = [x for x in msg if x != 'Power is back on']      # only power news makes the bar red or orange, not a finished part
         ready, parts = [x[7:] for x in fresh if x.startswith('READY: ')], [x for x in fresh if not x.startswith('READY: ')]
         if ready: msg.append('You can unlock: ' + ', '.join(ready[:4]))
         if parts: msg.append('Done: ' + ', '.join(parts[:4]) + (f' +{len(parts) - 4} more' if len(parts) > 4 else ''))
-        if (full or was == 'empty') and pw[0] in ('ok', 'risk') and st8['shown']: msg.append('Fuel is good again')
+        if (full or was == 'empty') and pw[0] in ('ok', 'risk') and st8['shown'] and not quiet: msg.append('Fuel is good again')
         if msg:
             news.config(text='\n'.join(msg), bg=GOOD if not alarm else RED if pw[0] in ('off', 'empty') else HOT)
             if msg in (['POWER ALMOST FULL'], ['POWER IS OFF'], ['BREAKER TRIPPED: TOO MUCH POWER USED'], ['YOUR POWER CAN OVERLOAD'], ['A GENERATOR IS OUT OF FUEL']): news.grid_forget()      # the power bar right below already says so
@@ -1932,7 +2033,7 @@ def gui():
             if st8['alert'] and pw[0] in ('ok', 'risk'): news.config(text='REFUEL YOUR GENERATORS\n' + news.cget('text'), bg=HOT)
             mine = st8['shown'] and not st8['until']      # already open because you opened it: then only the message goes away again
             st8['said'] = time.time() + 25 if mine and not st8['alert'] else None
-            show(None if mine or pw[0] in ('off', 'empty') or st8['alert'] else 25)
+            show(None if mine or not quiet and pw[0] in ('off', 'empty') or st8['alert'] else 25)
             play('alert' if alarm else 'done')
 
     def calm_down():                              # almost full: said long enough, back to the normal bar
@@ -1945,7 +2046,7 @@ def gui():
         left = st8['fuel'] - (time.time() - st8['time']) / 60
         if left > FUEL_WARN: return
         say_power(f'LOW FUEL - about {max(0, math.ceil(left))} min left'); pwl.config(bg=HOT)
-        if not st8['warned']:
+        if not st8['warned'] and not quiet:
             st8['warned'] = st8['alert'] = True
             news.config(text='REFUEL YOUR GENERATORS', bg=HOT); news.grid(row=1, column=0, sticky='we', pady=(6, 0))
             show(); play('alert')                 # stays up until refuelled or hidden
