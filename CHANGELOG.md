@@ -1,5 +1,29 @@
 # Changes
 
+## 0.1.33
+
+- New page under BUILDING: GENERATORS. It shows how much power your factory needs, the ways to get it, and for each one the parts to build it: what you have and what is still missing.
+- The FACTORY button under BUILDING is now called MACHINES, so the name no longer stands there twice.
+- POWER shows the power for your factory as well, with a button to its parts. FACTORY has a button to the generators.
+- Biomass Burners are only for the start: once coal, fuel, geysers or uranium is unlocked, the power advice no longer adds burners. It plans enough to replace them and says when you can take them down.
+- The Alien Power Augmenter is in it: as a way to get power, with its parts, and its power is counted when you have one.
+- POWER, What do you want to add: pumps, portals, fluid stations, the elevator, jump pads and lights are in the list too.
+- New page under BUILDING: BUILD LIST. Pick anything the build gun can make, from tractors, trucks, trains and drones to belts, walls and signs, and see the parts for all of it. For vehicles it says how much fuel they burn.
+- POWER, What do you want to add: a button for a truck route, next to the one for a train line.
+- POWER also knows better fuels for Fuel Generators now: Turbofuel, Rocket Fuel and Ionized Fuel, once you can make them, with the machines and materials for it.
+- TIERS starts with the HUB Upgrades of a new world, as Tier 0.
+- Fixed: in a world where recipes cost more or less, POWER counted the oil for Fuel Generators with the normal amount.
+- Fixed: with No Fuel switched on, generators without fuel were counted as running. That setting is only for vehicles.
+- Fixed: a big generator on a power line of its own no longer hides the line your machines are on.
+- Fixed: a world where every phase is finished was shown as if it was still at Phase 1.
+- Fixed: in some languages a list of machines or a height stayed half in English.
+- ROUTES: change the suggested route or start from zero, and go back to the suggestion whenever you want.
+- New languages: Luxembourgish, Maltese, Cornish, and the two joke Englishes the game has: Shakespeare and plain English. Three that the game itself never translated are gone from the list.
+- The long LANGUAGES list is folded: it shows the language you use, and a click opens the rest.
+- Every world keeps its own plan now: factory, nodes, power, loot, recipes and generators. Before, only the route was kept for each world.
+- Customize, What to show: switching off the Power bar also hides FIX and the lines about fuel. They stay on the POWER page.
+- Another warning sound for power: short beeps.
+
 ## 0.1.32
 
 - BEST PLACE TO BUILD IT closes the opened FIX, so you see the places right away.

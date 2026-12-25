@@ -389,4 +389,5 @@ def main():                                       # the tracker asks for a route
     same = not q['km'] or all(a['got'][k] >= g for k, g in a['goal'].items())
     full = None if same else best_route(stops, q['want'], me, None, q['back'], room)
     near = min((dist(me, x['pos']) for x in stops), default=None)
-    sys.stdout.buffer.write(json.dumps([a, full, gas, near]).encode())
+    try: sys.stdout.buffer.write(json.dumps([a, full, gas, near]).encode()); sys.stdout.flush()
+    except OSError: os._exit(0)                   # the window was closed meanwhile: nobody is waiting for it

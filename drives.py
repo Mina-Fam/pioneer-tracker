@@ -10,6 +10,10 @@ MAKERS = {'Build_ConstructorMk1_C': 4, 'Build_AssemblerMk1_C': 15, 'Build_Manufa
 RARE = {'OreIron': 92100, 'OreCopper': 36900, 'Stone': 69300, 'Coal': 42300, 'OreGold': 15000, 'RawQuartz': 13500, 'Sulfur': 10800,
         'OreBauxite': 12300, 'OreUranium': 2100, 'SAM': 10200, 'LiquidOil': 12600, 'NitrogenGas': 12000}
 
+# what the build gun can make, sorted for the BUILD LIST. The game has 46 small groups, what is not named here is floors, walls and roofs
+GROUPS = {'Vehicles and stations': 'Vehicles Trains HyperTubes Portal Elevators JumpPads', 'Machines': 'Manufacturers Smelters Miners OilProduction AWESOME Workstations Progression Storage BlueprintDesigners Towers',
+          'Power and lights': 'Generators PowerPoles WallPoles Lights', 'Belts and pipes': 'ConveyorBelts ConveyLift ConveyorAttachments ConverPole Monitoring Pipes PipeSupport', 'Floors, walls and roofs': '', 'Signs and decoration': 'Signs Event Utility'}
+
 
 def build(groups):
     """The part of the game's own files this page needs."""
@@ -46,11 +50,19 @@ def build(groups):
     kit, unlock = {}, {}                          # what a building costs, and the recipe that has to be unlocked for it
     for k, x in every.items():
         m = re.search(r'\.Desc_(\w+)_C', x.get('mProduct') or '') if k.startswith('Recipe_') else None; b = m and ('Train' if m.group(1) == 'Locomotive' else 'Build_' + m.group(1))
-        if b and (b in watts or b.startswith('Build_Generator')): kit[b], unlock[b] = dict(items(x['mIngredients'])), k
+        if b and (b in watts or b.startswith('Build_Generator') or b == 'Build_AlienPowerBuilding'): kit[b], unlock[b] = dict(items(x['mIngredients'])), k
     make = {k[:-2]: float(x['mPowerProduction']) for k, x in every.items() if k.startswith('Build_Generator') and float(x.get('mPowerProduction') or 0) > 0}
     energy = {short(k): float(x['mEnergyValue']) for k, x in every.items() if float(x.get('mEnergyValue') or 0) > 0}      # MJ in one piece, or in one litre
     water = {k[:-2]: float(x['mSupplementalToPowerRatio']) for k, x in every.items() if k.startswith('Build_Generator') and float(x.get('mSupplementalToPowerRatio') or 0) > 0}      # litres for each MJ
-    return {'watts': watts, 'slots': slots, 'kit': kit, 'unlock': unlock, 'makes_power': make, 'energy': energy, 'water': water, 'recipes': recipes, 'gives': gives, 'alts': alts, 'builds': builds, 'raw': sorted(raw), 'names': {short(k): x.get('mDisplayName') or k for k, x in every.items() if k.startswith(('Desc_', 'BP_', 'Build_'))}}
+    given, gun, cars = {r for l in gives.values() for r in l}, {}, {}; group = {g: t for t, l in GROUPS.items() for g in l.split()}
+    for k, x in every.items():
+        m = re.search(r'\.(Desc_\w+_C)', x.get('mProduct') or '') if k in given and 'BuildGun' in (x.get('mProducedIn') or '') else None; cost = dict(items(x['mIngredients'])) if m else {}
+        if not cost or x['mDisplayName'] in ('', 'N/A'): continue
+        d, b = every.get(m.group(1), {}), every.get('Build_' + m.group(1)[5:], {}); sub = re.search(r'\.SC_(\w+?)_C', d.get('mSubCategories') or '')
+        long = float(b.get('mMeshLength') or b.get('mMeshHeight') or b.get('mLengthPerCost') or 0) / 100      # belts, pipes, rails and lines cost this for every so many metres
+        gun[k] = [x['mDisplayName'].strip(), group.get(sub.group(1) if sub else '', 'Floors, walls and roofs'), cost, long]
+        if float(d.get('mManualFuelConsumption') or 0) > 0: cars[k] = [float(d['mManualFuelConsumption']), float(d.get('mAutopilotFuelConsumption') or 0) * 100]      # MW with the player at the wheel, MJ a metre when it drives itself
+    return {'fluid': sorted(fluid), 'gun': gun, 'cars': cars, 'watts': watts, 'slots': slots, 'kit': kit, 'unlock': unlock, 'makes_power': make, 'energy': energy, 'water': water, 'recipes': recipes, 'gives': gives, 'alts': alts, 'builds': builds, 'raw': sorted(raw), 'names': {short(k): x.get('mDisplayName') or k for k, x in every.items() if k.startswith(('Desc_', 'BP_', 'Build_'))}}
 
 
 def waiting(objs):

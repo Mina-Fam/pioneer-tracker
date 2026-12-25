@@ -4,8 +4,8 @@ import glob, json, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAMES = {'en': 'English', 'af': 'Afrikaans', 'ar': 'العربية', 'bg': 'Български', 'ca': 'Català', 'cs': 'Čeština', 'da': 'Dansk', 'de': 'Deutsch', 'el': 'Ελληνικά', 'eo': 'Esperanto', 'es-419': 'Español (LatAm)', 'es-ES': 'Español', 'et': 'Eesti', 'fa': 'فارسی', 'fi': 'Suomi', 'fr': 'Français',
-         'he': 'עברית', 'hi': 'हिन्दी', 'hr': 'Hrvatski', 'hu': 'Magyar', 'ia-001': 'Interlingua', 'id': 'Indonesia', 'ie': 'Interlingue', 'io': 'Ido', 'it': 'Italiano', 'ja': '日本語', 'ko': '한국어', 'kw': 'Kernewek', 'lb': 'Lëtzebuergesch', 'lt': 'Lietuvių', 'lv': 'Latviešu', 'mt': 'Malti', 'nl': 'Nederlands',
-         'no': 'Norsk', 'pl': 'Polski', 'pt-BR': 'Português (BR)', 'pt-PT': 'Português', 'ro': 'Română', 'ru': 'Русский', 'sk': 'Slovenčina', 'sr-Cyrl': 'Српски', 'sr-Latn': 'Srpski', 'sv': 'Svenska', 'th': 'ไทย', 'tr': 'Türkçe', 'uk': 'Українська', 'vi': 'Tiếng Việt', 'vo': 'Volapük', 'vun': 'Kivunjo', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文'}
+         'he': 'עברית', 'hi': 'हिन्दी', 'hr': 'Hrvatski', 'hu': 'Magyar', 'ia-001': 'English (plain joke)', 'id': 'Indonesia', 'it': 'Italiano', 'ja': '日本語', 'ko': '한국어', 'kw': 'Kernewek', 'lb': 'Lëtzebuergesch', 'lt': 'Lietuvių', 'lv': 'Latviešu', 'mt': 'Malti', 'nl': 'Nederlands',
+         'no': 'Norsk', 'pl': 'Polski', 'pt-BR': 'Português (BR)', 'pt-PT': 'Português', 'ro': 'Română', 'ru': 'Русский', 'sk': 'Slovenčina', 'sr-Cyrl': 'Српски', 'sr-Latn': 'Srpski', 'sv': 'Svenska', 'th': 'ไทย', 'tr': 'Türkçe', 'uk': 'Українська', 'vi': 'Tiếng Việt', 'vo': 'English (Shakespeare)', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文'}
 now, exact, shapes, memo, missing = 'en', {}, [], {}, set()
 
 
@@ -31,6 +31,7 @@ def game_names(code, docs, keep):
     except (OSError, ValueError, KeyError): pass
     a, b = read_docs(docs), read_docs(other); out = {}
     for k, n in a.items():
+        if '" or "' in b.get(k, ''): continue      # a note of a translator that was left in the game (Estonian)
         if b.get(k) and (n not in out or k.startswith('Desc_')): out[n] = b[k]
         if n.startswith('Alternate: ') and b.get(k): out.setdefault(n[11:], re.split(r'\s*[:\uff1a]\s*', b[k], maxsplit=1)[-1])      # special recipes, without the word in front
     try:
@@ -104,6 +105,10 @@ def find(t):
     if v is not None: return v if t in exact else v + ('\u3002' if t[-1] == '.' and now[:2] in ('ja', 'zh') else t[-1])
     m = re.fullmatch(r'(\W*\d+\.\s+)?(\d[\d.,]* [^+.:]+(?: \+ \d[\d.,]* [^+.:]+)+)', t)      # 3.  2 Coal Generators + 1 Water Extractor
     if m: return (m.group(1) or '') + ' + '.join(tr(x) for x in m.group(2).split(' + '))
+    m = re.fullmatch(r'([^:.]+: )(-?[\d.,]+ x [^:]+)', t)      # Machines for the fuel: 2 x Blender, 1 x Refinery
+    if m and m.group(1)[:-2] in exact: return exact[m.group(1)[:-2]] + ': ' + ', '.join(tr(x) for x in m.group(2).split(', '))
+    m = re.fullmatch(r'(\s*-?[\d.,]+ x )(.+)', t)
+    if m and m.group(2) in exact: return m.group(1) + exact[m.group(2)]
     v = known(t)
     if v is not None: return v
     m = re.fullmatch(r'([\W\d_]*)(.*?)((?:\s+[\d.,]+)?[\s:.!\u25b4\u25be\u25b8\u2713]*)', t, re.S)      # arrows, numbers and dots around it
@@ -111,10 +116,14 @@ def find(t):
         v = known(m.group(2))
         if v is not None: return m.group(1) + v + m.group(3)
     if re.fullmatch(r'\([^()]+\)', t): return '(' + tr(t[1:-1]) + ')'
-    m = re.fullmatch(r'(-?[\d.,]+ x )(.+)', t)
+    m = re.fullmatch(r'(\s*-?[\d.,]+ x )(.+)', t)
     if m: return m.group(1) + tr(m.group(2))
     for cut in ('\n', '  -  ', '   ', '  or  ', '. ', ': ', ' + ', ',  ', ', '):      # sentence by sentence, then piece by piece
         if cut in t.strip(): return (('  ' + tr('or') + '  ') if cut == '  or  ' else '\u3002' if cut == '. ' and now[:2] in ('ja', 'zh') else cut).join(tr(x) if x.strip() else x for x in t.split(cut))
+    m = re.fullmatch(r'([\d.,]+ m (?:up|down))\)', t)      # the end of: 962 (530 m NW, 38 m up)
+    if m: return tr(m.group(1)) + ')'
+    m = re.fullmatch(r'(-?[\d.,]+ \()([\d.,]+) m ([NESW]+)', t)      # and its middle
+    if m: far = tr('1 m aside').split('1', 1)[-1].split() or ['m']; return m.group(1) + m.group(2) + ' ' + (far[0] if len(far[0]) < 4 else 'm') + ' ' + m.group(3)
     m = re.fullmatch(r'([\d.,]+) of ([\d.,]+)', t)
     if m: return f'{m.group(1)} / {m.group(2)}'
     m = re.fullmatch(r'([^()]+) (\([^()]+\))', t)      # 30 coupons (not open yet)

@@ -1,5 +1,5 @@
 """Checks that need no game and no save. Run: python tests/test_tracker.py"""
-import json, os, struct, sys, tempfile, unittest
+import json, os, re, struct, sys, tempfile, unittest
 from collections import Counter
 from importlib.machinery import SourceFileLoader
 
@@ -30,6 +30,11 @@ class Settings(unittest.TestCase):
         trip = {'want': {'Steel Beam': 0}, 'km': 5, 'back': True, 'nogas': True, 'norad': False, 'foes': 3, 'space': 'now', 'pods': True}
         c = self.read({'trip': trip, 'place': [-2040, 0, None], 'worlds': {'A': {'route': ROUTE, 'routes': {'done': [], 'half': [ROUTE]}}}})
         self.assertEqual((c['trip'], c['place'], c['worlds']['A']['route']), (trip, [-2040, 0, None], ROUTE))
+
+    def test_every_world_keeps_its_plan(self):
+        plan = {'factory': {'Motor': 20}, 'adds': {'Build_SmelterMk1': [2, False]}, 'ores': {'OreIron': 'Pure'}, 'nodes': {'OreIron': 3}, 'picks': {'Motor': 'x'}, 'want': {'Steel Beam': 0}, 'todo': {'Recipe_Truck_C': 2}, 'loops': ['Motor'], 'shards': True, 'zero': False, 'gen': 'coal'}
+        w = self.read({'worlds': {'A': {'plan': plan}, 'B': {'plan': {'factory': [1], 'adds': {'x': 5}, 'nodes': {'y': -1}, 'want': {'nothing': 1}, 'loops': 3, 'gen': 4}}, 'C': {}}})['worlds']
+        self.assertEqual(w['A']['plan'], plan); self.assertEqual(w['B']['plan'], T.good_plan({})); self.assertNotIn('plan', w['C'])
 
     def test_failed_save_keeps_the_old_file(self):
         self.read({'wide': 400})
@@ -187,6 +192,76 @@ class Power(unittest.TestCase):
         self.assertEqual(kinds[0], 'use'); self.assertIn('coal', kinds); self.assertNotIn('burn', kinds); self.assertEqual(l[T.lasting(l)][0], 'coal')
         self.assertIsNone(T.lasting(T.power_fix(self.c, {**self.facts, 'dry': [30]})))
 
+    def test_everything_a_way_takes(self):
+        self.c.own.add('Schematic_3-1_C'); self.c.parts = before = {}; l = T.power_fix(self.c, self.facts)
+        self.assertEqual(set(self.c.needs), {x[0] for x in l}); self.assertIs(self.c.parts, before)      # c.parts is the cost setting of the world
+        self.assertTrue(all(q > 0 for q in self.c.needs['coal'].values())); self.assertTrue(self.c.needs['coal'])
+
+    def test_burners_are_replaced(self):
+        f = {**self.facts, 'bio': 100, 'burners': 4}; self.assertIn('burn', [x[0] for x in T.power_fix(self.c, f)])      # nothing better yet
+        size = lambda l: int(next(x for x in l if x[0] == 'coal')[1].split()[0]); self.c.own.add('Schematic_3-1_C')
+        l = T.power_fix(self.c, f); self.assertNotIn('burn', [x[0] for x in l]); self.assertGreater(size(l), size(T.power_fix(self.c, {**f, 'bio': 0})))
+        self.assertIn('take down your Biomass Burners', next(x for x in l if x[0] == 'coal')[2])
+        self.assertEqual(T.power_fix(self.c, {**f, 'dry': [30] * 20, 'all': 24})[0][0], 'use')            # tripped now: fuel is still the quickest
+        self.assertNotIn('use', [x[0] for x in T.power_fix(self.c, {**f, 'dry': [30] * 20, 'all': 24, 'ahead': True})])
+        self.assertTrue(T.power_fix(self.c, {**f, 'most': 90, 'ahead': True})); self.assertFalse(T.power_fix(self.c, {**f, 'most': 90}))
+
+    def test_alien_power_augmenter(self):
+        way = lambda **f: next((x for x in T.power_fix(self.c, {**self.facts, **f}) if x[0] == 'alien'), None); self.assertIsNone(way())      # not unlocked
+        self.c.own.add('Research_Alien_PowerBooster_C'); x = way(made=5000, most=6050); self.assertTrue(x[1].startswith('1 x')); self.assertIn('Adds 1050 MW', x[2])
+        x = way(made=5000, most=7200); self.assertTrue(x[1].startswith('2 x')); self.assertIn('Adds 2200 MW', x[2]); self.assertEqual(x[3]['WAT1'], 20)      # the examples of the wiki
+        x = way(made=6050, most=7200, boost=.1); self.assertTrue(x[1].startswith('1 x')); self.assertIn('Adds 1150 MW', x[2])                # the second one, next to one that stands there
+        self.assertTrue(way(made=0, most=90000)[1].startswith('10 x')); self.assertNotIn('Alien', ' '.join(T.locked_power(T.unlocked(self.c))))
+        self.c.update(WAT1=10, SAMFluctuator=50, Cable=100, SteelPlateReinforced=50, Motor=25, Computer=10); self.assertEqual(T.power_fix(self.c, self.facts)[0][0], 'alien')
+
+    def test_augmenter_that_stands_there(self):
+        P = b'Persistent_Level:PersistentLevel.'; was = T.objects
+        def look(gens, fed=False, matrix=False, machine=False):      # a power line with an augmenter, empty or running Fuel Generators and a Foundry
+            l = [(P + b'Build_AlienPowerBuilding_C_1', b'\0'), (P + b'Build_AlienPowerBuilding_C_1.FuelInventory', b'.Desc_AlienPowerFuel_C\0' if matrix else b'\0')]
+            for i in range(gens): l += [(P + b'Build_GeneratorFuel_C_%d' % (5 + i), b'\0mIsProducing\0' if fed else b'\0')]
+            if machine: l += [(P + b'Build_ResourceSink_C_9', b'\0')]
+            l.append((P + b'CircuitSubsystem.FGPowerCircuit_3', b'\0'.join(n + b'.PowerConnection\0' for n, _ in l if b'Inventory' not in n)))
+            T.objects = lambda s: [(n, None, x) for n, x in l]
+            try: return T.power(b'')
+            finally: T.objects = was
+        x = look(3); self.assertEqual((x[0], x[3]['made'], len(x[3]['dry'])), ('empty', 550, 3)); self.assertIn('OUT OF FUEL - 3 of 3', x[1])      # as in a real world: no fuel, but the power is on
+        x = look(0); self.assertEqual((x[0], x[3]['made']), ('ok', 550)); self.assertIn('POWER ON', x[1])
+        self.assertEqual([round(look(*a)[3]['made']) for a in ((1, True), (1, True, True), (2, True, True))], [825, 975, 1300]); self.assertEqual(look(0, machine=True)[3]['most'], 30)
+
+    def test_no_fuel_is_for_vehicles(self):
+        P = b'Persistent_Level:PersistentLevel.'; was = T.objects; line = lambda i, *l: (P + b'CircuitSubsystem.FGPowerCircuit_%d' % i, b'\0'.join(P + x + b'.PowerConnection\0' for x in l))
+        l = [(P + b'Build_GeneratorNuclear_C_1', b'\0'), (P + b'Build_GeneratorFuel_C_2', b'\0mIsProducing\0'), (P + b'Build_ResourceSink_C_3', b'\0'), line(1, b'Build_GeneratorNuclear_C_1'), line(2, b'Build_GeneratorFuel_C_2', b'Build_ResourceSink_C_3')]
+        T.objects = lambda s: [(n, None, x) for n, x in l]
+        try:
+            x = T.power(b'\0mCheatNoFuel\0\x0d\0\0\0BoolProperty\0' + b'\0' * 8 + b'\x10'); self.assertEqual((x[0], x[3]['made'], x[3]['most']), ('empty', 250, 30))      # the empty plant does not run
+            l[0] = (l[0][0], b'\0mIsProducing\0'); x = T.power(b''); self.assertEqual((x[3]['made'], x[3]['most']), (250, 30))      # 2,500 MW on a line without machines does not count for the factory
+        finally: T.objects = was
+
+    def test_better_fuels(self):
+        can = {r for k, l in DRIVES['gives'].items() if 'Alternate' not in k for r in l}; plan = lambda i, by=1, gap=3000: T.fuel_plan(i, can, gap, 1, T.recipes_here(by))
+        n, net, build, raw = plan('LiquidTurboFuel'); self.assertGreaterEqual(net, 3000); self.assertEqual(set(raw), {'LiquidOil', 'Coal', 'Sulfur'}); self.assertIn('Build_OilRefinery', build)
+        self.assertIn('NitrogenGas', plan('RocketFuel')[3]); self.assertLess(plan('RocketFuel')[3]['LiquidOil'], raw['LiquidOil'])
+        self.assertGreater(plan('LiquidTurboFuel', 1.5)[3]['LiquidOil'], raw['LiquidOil'])      # a world where recipes take more
+        self.assertIsNone(T.fuel_plan('LiquidTurboFuel', can - {'Recipe_Alternate_Turbofuel_C'}, 3000, 1, T.recipes_here(1)))      # not unlocked
+
+    def test_world_costs_count_for_oil(self):
+        self.c.own |= {k for k in DRIVES['gives'] if k.startswith('Schematic_') and 'Alternate' not in k}
+        oil = lambda by: (setattr(self.c, 'parts', by), float(re.search(r'on (\d+) oil', next(x[2] for x in T.power_fix(self.c, {**self.facts, 'most': 3000}) if x[0] == 'fuel')).group(1)))[1]
+        self.assertGreater(oil(1.5), oil(1) * 1.4)
+
+    def test_build_list_has_everything(self):
+        names = {x[0] for x in DRIVES['gun'].values()}; self.assertGreater(len(DRIVES['gun']), 500)
+        for n in ('Tractor', 'Truck', 'Fluid Truck', 'Explorer', 'Cyber Wagon', 'Drone', 'Drone Port', 'Truck Station', 'Fluid Truck Station', 'Electric Locomotive', 'Freight Car', 'Railway', 'Conveyor Belt Mk.6', 'Main Portal'): self.assertIn(n, names)
+        self.assertEqual({x[1] for x in DRIVES['gun'].values()}, set(T.drives.GROUPS)); self.assertEqual(DRIVES['cars']['Recipe_Tractor_C'], [55, 5])
+        self.assertIn('Burns 11 coal a minute when you drive, 17 coal for each km', T.fuel_text(DRIVES['cars']['Recipe_Tractor_C'], DRIVES['energy']))
+
+    def test_phase(self):
+        save = lambda **k: b''.join(b'\0' + n.encode() + b'\0..../Game/GP_Project_Assembly_Phase_%d\0' % v + b' ' * 300 for n, v in k.items())
+        self.assertEqual([T.phase_now(save(**x)) for x in ({'mCurrentGamePhase': 2, 'mTargetGamePhase': 3}, {'mCurrentGamePhase': 0, 'mTargetGamePhase': 1}, {'mCurrentGamePhase': 7}, {'mCurrentGamePhase': 5}, {})], [3, 1, 6, 6, None])
+
+    def test_hub_upgrades(self):
+        c = T.Counter(); c.own, c.put, c.phase = {'Schematic_Tutorial1_C'}, {}, 1; todo, done = T.groups_on('Tier 0', c, COSTS); self.assertEqual((len(todo), done), (5, ['HUB Upgrade 1'])); self.assertEqual(T.page_list(COSTS)['TIERS'][0], 'Tier 0')
+
     def test_sounds(self):
         import array, io, wave
         for k in (T.level_up, T.warning):
@@ -198,8 +273,8 @@ class Power(unittest.TestCase):
 
     def test_first_what_you_can_do_now(self):
         self.c.own.add('Schematic_3-1_C'); order = lambda: [x[0] for x in T.power_fix(self.c, {**self.facts, 'dry': [30]})]
-        self.c.update(IronPlate=9999, IronRod=9999, Wire=9999); self.assertEqual(order(), ['use', 'burn', 'coal'])
-        self.c.update(IronPlateReinforced=9999, Rotor=9999, Cable=9999, CopperSheet=9999); self.assertEqual(order(), ['use', 'coal', 'burn'])
+        self.c.update(IronPlate=9999, IronRod=9999, Wire=9999); self.assertEqual(order(), ['use', 'coal'])
+        self.c.update(IronPlateReinforced=9999, Rotor=9999, Cable=9999, CopperSheet=9999); self.assertEqual(order(), ['use', 'coal'])
 
 
 if __name__ == '__main__': unittest.main()
