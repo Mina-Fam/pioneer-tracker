@@ -7,13 +7,13 @@ NEAR, FAR = .25, 14                               # metres in a pixel: closest, 
 
 
 class Map:
-    def __init__(self, r, keep, tr, under, saved, log):
+    def __init__(self, r, keep, tr, under, saved, log, close):
         self.r, self.keep, self.tr, self.under, self.saved, self.log = r, keep, tr, under, saved, log
         self.pic = self.photo = self.wait = self.path = self.me = None; self.layers, self.on, self.hot = [], False, None
         w = self.w = tk.Toplevel(r); w.withdraw(); w.overrideredirect(True); w.title('Pioneer Tracker map'); w.columnconfigure(0, weight=1); w.rowconfigure(1, weight=1)
         self.bar = tk.Frame(w); self.bar.grid(row=0, column=0, sticky='we', padx=8, pady=(6, 4)); self.bar.columnconfigure(0, weight=1)
         self.name = tk.Label(self.bar, anchor='w'); self.name.grid(row=0, column=0, sticky='we'); self.b = {}
-        for i, (k, t, do) in enumerate((('me', 'Me', self.home), ('all', 'Whole map', self.whole), ('-', '\u2212', lambda: self.zoom(1.5)), ('+', '+', lambda: self.zoom(1 / 1.5)))):
+        for i, (k, t, do) in enumerate((('me', 'Me', self.home), ('all', 'Whole map', self.whole), ('-', '\u2212', lambda: self.zoom(1.5)), ('+', '+', lambda: self.zoom(1 / 1.5)), ('x', '\u2715', close))):
             self.b[k] = tk.Button(self.bar, text=t, command=do, relief='flat', bd=0, padx=8, pady=2, cursor='hand2'); self.b[k].grid(row=0, column=1 + i, padx=(6, 0))
         c = self.c = tk.Canvas(w, highlightthickness=0, bg='#0b0d12', cursor='fleur'); c.grid(row=1, column=0, sticky='nswe', padx=8)
         self.foot = tk.Label(w, anchor='w'); self.foot.grid(row=2, column=0, sticky='we', padx=8, pady=(3, 5)); self.grip = tk.Label(w, text='\u25e2', cursor='size_nw_se', padx=2); self.grip.place(relx=1, rely=1, anchor='se')
@@ -33,7 +33,7 @@ class Map:
         for k, b in self.b.items(): b.config(bg=btn, fg=fg, activebackground=sel, activeforeground=fg, font=font(('Segoe UI Semibold', 9)), text=self.tr({'me': 'Me', 'all': 'Whole map'}.get(k, b.cget('text'))))
 
     def show(self, path, layers, me, beside):
-        """layers: [(colour, size, [(x, y, text)])], me: where the player is, beside: the tracker on the screen (left, top, width)."""
+        """layers: [(colour of the ring, colour inside, size, [(x, y, text)])], me: where the player is, beside: the tracker on the screen (left, top, width)."""
         self.layers, self.me = layers, me
         if path != self.path or path and not self.pic and not self.on:
             self.path = path; self.free()
@@ -77,11 +77,11 @@ class Map:
         c = self.c; w, h = self.room(); a, b, k = self.at; c.delete('dot')
         if self.pic: self.photo = tk.PhotoImage(master=c, data=self.pic.view(a, b, k, (w + 3) // 4 * 4, h), format='ppm'); c.itemconfig(self.back, image=self.photo)
         grow = max(.8, min(1.7, 1.9 - math.log2(k) * .3)); self.dots = []
-        for colour, size, l in self.layers:
+        for ring, colour, size, l in self.layers:
             s = size * grow
             for x, y, text in l:
                 p, q = (x - a) / k, (y - b) / k
-                if -s < p < w + s and -s < q < h + s: c.create_oval(p - s, q - s, p + s, q + s, fill=colour, outline='#0b0d12' if colour != '#15171d' else '#f2f2f2', width=1.5, tags='dot'); self.dots.append((p, q, s, text))
+                if -s < p < w + s and -s < q < h + s: c.create_oval(p - s - 1, q - s - 1, p + s + 1, q + s + 1, fill=ring, outline='#0b0d12', tags='dot'); c.create_oval(p - s * .5, q - s * .5, p + s * .5, q + s * .5, fill=colour, outline='#0b0d12', tags='dot'); self.dots.append((p, q, s, text))
         if self.me:
             p, q = (self.me[0] - a) / k, (self.me[1] - b) / k; c.create_oval(p - 13, q - 13, p + 13, q + 13, outline='#ffffff', width=2, tags='dot'); c.create_oval(p - 7, q - 7, p + 7, q + 7, fill='#fa9549', outline='#ffffff', width=2, tags='dot'); self.dots.append((p, q, 12, self.tr('You, at the last save')))
         self.point(self.hot)

@@ -1790,7 +1790,7 @@ def gui():
 
     def go(page=None, tab=None):
         st8['menu'] = False; st8['picked'] = True
-        if tab: st8['tab'] = tab; page = cfg.get(tab) or (tabs[tab][0])
+        if tab: st8['tab'] = tab; st8['shut'] = False; page = cfg.get(tab) or (tabs[tab][0])
         if page != st8['page']: totals.clear()
         cfg[st8['tab']] = st8['page'] = page; st8['open'].clear(); box.yview_moveto(0); changed()
 
@@ -2428,17 +2428,21 @@ def gui():
         r.clipboard_clear(); r.clipboard_append(text); st8['copied'], st8['which'] = time.time(), which; changed()
         r.after(2100, lambda: st8['data'] and draw(*st8['data']))
 
+    PURE = (('impure', '#d23430'), ('normal', '#f29a18'), ('pure', '#5fbf3a'))      # the colours the map sites use
     ORES = {'OreIron': ('Iron', '#d64933'), 'OreCopper': ('Copper', '#f08a2c'), 'Stone': ('Limestone', '#f4ead0'), 'Coal': ('Coal', '#5d6370'), 'OreGold': ('Caterium', '#ffd23c'), 'RawQuartz': ('Quartz', '#f58fd0'), 'Sulfur': ('Sulfur', '#d9f03a'), 'OreBauxite': ('Bauxite', '#8a4a2b'), 'OreUranium': ('Uranium', '#35d04a'), 'SAM': ('SAM', '#8e5bff'), 'LiquidOil': ('Oil', '#15171d'), 'Geyser': ('Geysers', '#ffffff')}
 
     def map_page(c):                              # what to show on the map, every kind can be ticked off
         st8['title'] = 'Map'; off = chart['off']; st8['next'] = [('Map', '')]
         def flip_(k): off.remove(k) if k in off else off.append(k); changed()
         def all_(l, on): off[:] = [x for x in off if x not in l] + ([] if on else list(l)); changed()
-        title('SHOW ON THE MAP', size=10); small(row(2), 'Me', lambda: flip_('me'), 'me' not in off)
+        title('SHOW ON THE MAP', size=10); f = row(2); small(f, 'Me', lambda: flip_('me'), 'me' not in off); small(f, 'Close the map' if not st8.get('shut') else 'Open the map', map_shut, 'main' if st8.get('shut') else False, side='right', padx=(4, 0))
         title('FREE NODES', size=10); f = row(2); small(f, 'All', lambda: all_(ORES, True)); small(f, 'None', lambda: all_(ORES, False)); f = row(2, 'grid'); columns(f, 3)
         for i, (k, (name, colour)) in enumerate(ORES.items()):
             on = k not in off; put(make(tk.Button, f, do=lambda k=k: flip_(k), text=('\u2713 ' if on else '') + name + f' ({sum(n[0] == k for n in c.nodes)})', bg=SEL if on else BTN, fg=(colour if far_apart(colour, SEL) > 3 else FG) if on else DIM, font=('Segoe UI Semibold', 10), pady=3, wraplength=(WIDE - 40) // 3), 'grid', row=i // 3, column=i % 3, sticky='nswe', padx=1, pady=1)
-        tell(row(4), 'Big dots are pure, small ones impure. Nodes you already use are not shown.', DIM)
+        title('PURITY', size=10); f = row(2, 'grid'); columns(f, 3)
+        for i, (word, colour) in enumerate(PURE):
+            on = word not in off; put(make(tk.Button, f, do=lambda w=word: flip_(w), text=('\u2713 ' if on else '') + word.capitalize(), bg=SEL if on else BTN, fg=colour if on else DIM, font=('Segoe UI', 10, 'bold'), pady=3), 'grid', column=i, sticky='we', padx=1)
+        tell(row(4), 'The ring shows the purity, the middle shows what it is. Nodes you already use are not shown.', DIM)
         if not c.me: tell(row(2), 'Your position is not in this save', HOT)
         if st8.get('drawn') == 'busy': tell(row(4), 'Getting the map from your game. This happens once.', OR)
         elif st8.get('drawn') == 'none': tell(row(4), 'The map picture could not be read from your game, so you only see the dots.', HOT)
@@ -2448,15 +2452,18 @@ def gui():
         off, out = chart['off'], []
         for k, (name, colour) in ORES.items():
             if k in off: continue
-            for p, word in enumerate(('impure', 'normal', 'pure')): out.append((colour, (4, 5.5, 7)[p], [(n[2][0], n[2][1], f'{lang.tr(name)}, {lang.tr(word)}\n{n[2][0]:.0f}, {n[2][1]:.0f}' + (f'\n{lang.tr(route.where(c.me, n[2]))}' if c.me else '')) for n in c.nodes if n[0] == k and n[1] == p]))
+            for p, (word, ring) in enumerate(PURE):
+                if word not in off: out.append((ring, colour, 6.5, [(n[2][0], n[2][1], f'{lang.tr(name)}, {lang.tr(word)}\n{n[2][0]:.0f}, {n[2][1]:.0f}' + (f'\n{lang.tr(route.where(c.me, n[2]))}' if c.me else '')) for n in c.nodes if n[0] == k and n[1] == p]))
         return out
 
+    def map_shut(): st8['shut'] = not st8.get('shut'); changed()
+
     def map_sync():                               # the map window is there while the MAP page is open
-        on = st8['shown'] and st8['tab'] == 'MAP' and st8['picked'] and not st8['mini'] and st8['data']; a = st8.get('atlas')
+        on = st8['shown'] and st8['tab'] == 'MAP' and st8['picked'] and not st8['mini'] and not st8.get('shut') and st8['data']; a = st8.get('atlas')
         if not on: return a.hide() if a and a.on else None
         if not a:
             import mapwin
-            a = st8['atlas'] = mapwin.Map(r, chart, lang.tr, under, map_kept, log_error); a.w.update_idletasks(); h = st8['hmap'] = u.GetParent(a.w.winfo_id()) or a.w.winfo_id()
+            a = st8['atlas'] = mapwin.Map(r, chart, lang.tr, under, map_kept, log_error, map_shut); a.w.update_idletasks(); h = st8['hmap'] = u.GetParent(a.w.winfo_id()) or a.w.winfo_id()
             u.SetWindowLongPtrW(h, -20, u.GetWindowLongPtrW(h, -20) | 0x08000000 | 0x80)      # never takes focus, no taskbar button
         path = gamemap.ready(DATA)
         if not path and st8.get('drawn') is None: st8['drawn'] = 'busy'; threading.Thread(target=map_fetch, daemon=True).start(); r.after(300, map_wait); r.after_idle(changed)
