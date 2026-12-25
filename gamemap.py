@@ -328,7 +328,7 @@ def tocs():
     return [t for g in games() for t in glob.glob(os.path.join(glob.escape(g), 'FactoryGame', 'Content', 'Paks', 'FactoryGame*.utoc'))]
 
 
-def stamp(toc): st = os.stat(toc); return f'{PIXELS} {st.st_size} {int(st.st_mtime)}'
+def stamp(toc): st = os.stat(toc); return f'{PIXELS} 2 {st.st_size} {int(st.st_mtime)}'
 
 
 def ready(folder):
@@ -338,6 +338,52 @@ def ready(folder):
         with open(os.path.join(folder, 'map.txt')) as f: kept = f.read()
         if os.path.getsize(to) == len(HEAD) + PIXELS * PIXELS // 2 and kept in map(stamp, tocs()): return to
     except OSError: pass
+
+
+ART = 'FactoryGame/Content/FactoryGame/'
+ICONS = {'OreIron': 'Resource/RawResources/Nodes/UI/IconDesc_iron_new', 'OreCopper': 'Resource/RawResources/Nodes/UI/IconDesc_copper_new', 'Stone': 'Resource/RawResources/Stone/UI/Stone', 'Coal': 'Resource/RawResources/Coal/UI/IconDesc_CoalOre',
+         'OreGold': 'Resource/RawResources/Nodes/UI/IconDesc_CateriumOre', 'RawQuartz': 'Resource/Parts/QuartzCrystal/UI/IconDesc_QuartzResource', 'Sulfur': 'Resource/RawResources/Sulfur/UI/Sulfur', 'OreBauxite': 'Resource/RawResources/Nodes/UI/IconDesc_Bauxite',
+         'OreUranium': 'Resource/RawResources/OreUranium/UI/IconDesc_UraniumOre', 'SAM': 'Resource/RawResources/SAM/UI/IconDesc_SameOre', 'LiquidOil': 'Resource/RawResources/CrudeOil/UI/LiquidOil_Pipe', 'Geyser': 'World/Environment/HotSpring/UI/IconDesc_Geyser',
+         'Somersloop': 'Prototype/WAT/UI/Wat_1', 'Mercer Sphere': 'Prototype/WAT/UI/Wat_2', 'Crash Pod': 'Resource/Environment/CrashSites/UI/HardDrive', 'Blue Power Slug': 'Resource/Environment/Crystal/UI/PowerSlugGreen', 'Yellow Power Slug': 'Resource/Environment/Crystal/UI/PowerSlugYellow', 'Purple Power Slug': 'Resource/Environment/Crystal/UI/PowerSlugPurple'}
+DOT = 24                                          # pixels of an item picture
+
+
+def dxt5(d, w):                                   # rows of (r, g, b, a)
+    out = [[None] * w for _ in range(w)]
+    for n in range(len(d) // 16):
+        b = d[n * 16:n * 16 + 16]; x, y = n % (w // 4) * 4, n // (w // 4) * 4; a, z = b[0], b[1]; al = [a, z] + ([((7 - i) * a + i * z) // 7 for i in range(1, 7)] if a > z else [((5 - i) * a + i * z) // 5 for i in range(1, 5)] + [0, 255])
+        ai = int.from_bytes(b[2:8], 'little'); c0, c1, ci = struct.unpack('<HHI', b[8:]); two = [((c >> 11) * 255 // 31, (c >> 5 & 63) * 255 // 63, (c & 31) * 255 // 31) for c in (c0, c1)]; two += [tuple((2 * p + q) // 3 for p, q in zip(two[i], two[1 - i])) for i in (0, 1)]
+        for i in range(16): out[y + i // 4][x + i % 4] = (*two[ci >> 2 * i & 3], al[ai >> 3 * i & 7])
+    return out
+
+
+def png(rows):
+    part = lambda k, d: struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d))
+    return b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', len(rows[0]), len(rows), 8, 6, 0, 0, 0)) + part(b'IDAT', zlib.compress(b''.join(b'\0' + bytes(v for p in r for v in p) for r in rows))) + part(b'IEND', b'')
+
+
+def smaller(rows, n):                             # every new pixel is the average of the ones it covers
+    w = len(rows); out = []
+    for y in range(n):
+        line = []
+        for x in range(n):
+            l = [p for r in rows[y * w // n:max(y * w // n + 1, (y + 1) * w // n)] for p in r[x * w // n:max(x * w // n + 1, (x + 1) * w // n)]]; a = sum(p[3] for p in l)
+            line.append((*(sum(p[i] * p[3] for p in l) // a if a else 0 for i in range(3)), a // len(l)))
+        out.append(line)
+    return out
+
+
+def icons(pak, folder):                           # the pictures of ore and loot; one that looks different than expected is left out, then a coloured dot is drawn
+    os.makedirs(os.path.join(folder, 'icons'), exist_ok=True)
+    for k, name in ICONS.items():
+        name = ART + name + '_256.ubulk'
+        try:
+            size = int.from_bytes(pak.d[pak.where + pak.files[name] * 10:][5:10], 'big')
+            if size == 81920: rows = dxt5(pak.read(name, 65536, 16384), 128)
+            elif size == 327680: d = pak.read(name, 262144, 65536); rows = [[(d[i + 2], d[i + 1], d[i], d[i + 3]) for i in range(y * 512, y * 512 + 512, 4)] for y in range(128)]
+            else: continue
+            with open(os.path.join(folder, 'icons', k + '.png'), 'wb') as f: f.write(png(smaller(rows, DOT)))
+        except (KeyError, ValueError, IndexError, OSError, struct.error, StopIteration): pass
 
 
 def fetch(folder):
@@ -351,7 +397,7 @@ def fetch(folder):
             f.write(HEAD)
             for y in (0, 1):
                 for o in range(0, n, line): f.write(four[0, y][o:o + line]); f.write(four[1, y][o:o + line])
-        os.replace(to + '.new', to)
+        icons(pak, folder); os.replace(to + '.new', to)
         with open(mark, 'w') as f: f.write(now)
         return to
     return None

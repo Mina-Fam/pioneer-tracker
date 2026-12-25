@@ -25,6 +25,20 @@ def look(s, loot):
     return names & named - there, names & named, me
 
 
+KINDS = (('Generators', r'Generator|AlienPower'), ('Miners and pumps', r'Miner|WaterPump|OilPump|Fracking'), ('Stations', r'TruckStation|TrainStation|DroneStation|TrainDocking'), ('Machines', r'Constructor|Assembler|Manufacturer|Foundry|Smelter|OilRefinery|Packager|Blender|HadronCollider|QuantumEncoder|Converter|ResourceSink$|WorkBench|TradingPost|SpaceElevator|Mam$'))
+
+
+def buildings(s):
+    """{kind: [(building, position in metres)]} of the machines and stations in an unpacked save."""
+    out = {}
+    for m in re.finditer(rb'Persistent_Level\0....Persistent_Level:PersistentLevel\.(Build_(\w+?)_C)_\d+\0', s, re.S):
+        name = m.group(2).decode(); k = next((k for k, r in KINDS if re.match(r, name)), None)
+        if k and m.end() + 36 <= len(s):
+            p = tuple(v / 100 for v in struct.unpack_from('<3f', s, m.end() + 24))
+            if all(abs(v) < 6000 for v in p) and any(p): out.setdefault(k, []).append((m.group(1).decode(), p))
+    return out
+
+
 dist = math.dist
 
 

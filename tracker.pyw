@@ -348,7 +348,7 @@ def read(path):
             v = amount_after(d, m.end(), b'NumItems')
             if v:
                 c[(m.group(1) or m.group(2)).decode()] += v
-    c.taken, c.seen, c.me = route.look(s, LOOT); c.nodes, c.odd = route.world_nodes(objs, NODES); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs); c.lines = drives.lines(objs); c.looped = looped(objs)
+    c.taken, c.seen, c.me = route.look(s, LOOT); c.nodes, c.odd = route.world_nodes(objs, NODES); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs); c.lines = drives.lines(objs); c.places = route.buildings(s); c.looped = looped(objs)
     c.boost = boosts(objs); c.paid = Counter(); c.own, c.put, c.trees = set(), {}, set(); c.space, c.parts, c.energy = world_costs(s)
     for name, _, d in objs:
         if name.endswith(b'.SchematicManager'): c.own, c.put = milestones(d)
@@ -1235,7 +1235,7 @@ def gui():
     spot = {'kind': None, 'sort': 'Best', **(cfg.get('spot') or {})}
     trip = {'want': {}, 'km': 3, 'back': True, 'nogas': True, 'norad': False, 'foes': 3, 'space': 'now', 'pods': True, 'route': None, **(cfg.get('trip') or {})}
     routes = cfg.get('routes') or {'done': [], 'half': []}; worlds = cfg.get('worlds') or {}      # finished routes (short), and the ones that were stopped halfway (whole)
-    chart = cfg.get('map') or {}; chart['off'] = [x for x in chart['off'] if isinstance(x, str)] if isinstance(chart.get('off'), list) else []      # the map: which layers are off, where the window is
+    chart = cfg.get('map') or {}; chart = {'on': [x for x in chart['on'] if isinstance(x, str)] if isinstance(chart.get('on'), list) else ['me', 'route'], 'at': chart.get('at'), 'wide': chart['wide'] if type(chart.get('wide')) is int else 720, 'high': chart['high'] if type(chart.get('high')) is int else None}      # the map: what is on it, where you look, how big the tracker is there
     totals = set()                                # the page where the total is open; closes when you leave it
     st8['tab'] = next(t for t, v in tabs.items() if st8['page'] in v)
     if st8['tab'] in look['hide'] + ['LOOK']: st8['tab'], st8['page'] = 'PHASES', 'Phase 2'
@@ -1285,7 +1285,7 @@ def gui():
     def on_top():                                 # in Fullscreen the game can put itself in front of everything: go back in front of it
         h = game_window()
         if h and u.GetWindowLongPtrW(h, -20) & 8:
-            for w_ in (hback, hwnd, *([st8['hmap']] if st8.get('hmap') and st8['atlas'].on else [])): u.SetWindowPos(w_, -1, 0, 0, 0, 0, 0x13)
+            for w_ in (hback, hwnd): u.SetWindowPos(w_, -1, 0, 0, 0, 0, 0x13)
 
     def place():                                  # where you dragged it, or else the top right corner of the screen in use
         spot = cfg.get('place')
@@ -1305,7 +1305,7 @@ def gui():
         return name.value == 'UnrealWindow', bool(ok) and (c.left > x or c.top > y or c.right < x + w or c.bottom < y + h)
 
     def ghost(on):                                # on: the mouse goes straight through to the game
-        for h in (hwnd, hback, *([st8['hmap']] if st8.get('hmap') else [])):
+        for h in (hwnd, hback):
             s = u.GetWindowLongPtrW(h, -20)
             if on and s & 0x80020 != 0x80020:
                 u.SetWindowLongPtrW(h, -20, s | 0x80020)
@@ -1316,7 +1316,7 @@ def gui():
     def mouse():                                  # walking around: this window must not catch the mouse. In a menu, or outside the game, it can be clicked
         try:
             game, held = r.eyes(); want = game and held
-            if want or st8['ghost']: ghost(want)      # the map window too
+            if want or st8['ghost']: ghost(want)
             x, y = r.winfo_pointerxy(); x -= head.winfo_rootx(); y -= head.winfo_rooty(); on = st8['shown'] and not want and -14 <= x < head.winfo_width() and -10 <= y < head.winfo_height() + 4
             if on != st8.get('hovers'):                 # see-through lets the mouse fall past everything but the letters, so look where it is
                 st8['hovers'] = on; ago() if on else hint_off() if tip.words is saved else None
@@ -1791,16 +1791,16 @@ def gui():
         if not st8['shown']: place()
         st8['shown'] = True
         st8['shown'] = True; frost(); u.ShowWindow(hwnd, 4)             # show, but leave the game focused
-        fit(); map_sync()
+        fit()
 
     def hide():
-        hint_off(); st8['shown'] = False; map_sync(); news.grid_forget(); u.ShowWindow(hwnd, 0); u.ShowWindow(hback, 0)
+        hint_off(); st8['shown'] = False; news.grid_forget(); u.ShowWindow(hwnd, 0); u.ShowWindow(hback, 0)
 
     def planned():                                # all that is planned in this world, every world keeps its own
         return {'factory': making, 'todo': todo, 'adds': adds, 'ores': ores, 'nodes': node_n, 'picks': picks, 'want': trip['want'], 'loops': loops, 'shards': shards[0], 'zero': bool(st8.get('zero')), 'gen': st8.get('gen')}
 
     def remember():
-        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes, 'plan': planned()}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'ores': ores, 'nodes': node_n, 'shards': shards[0], 'loops': loops, 'hotkeys': cfg['keys'], 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look, 'map': chart})
+        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes, 'plan': planned()}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': (st8.get('slim') or (WIDE,))[0], 'tall': TALL, 'high': (st8.get('slim') or (0, HIGH))[1], 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'ores': ores, 'nodes': node_n, 'shards': shards[0], 'loops': loops, 'hotkeys': cfg['keys'], 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look, 'map': {**chart, **({'wide': WIDE, 'high': HIGH} if st8.get('slim') else {})}})
         except OSError: pass
 
     def changed():                                # another page or plan: new list, no announcements
@@ -1810,7 +1810,7 @@ def gui():
 
     def go(page=None, tab=None):
         st8['menu'] = False; st8['picked'] = True
-        if tab: st8['tab'] = tab; st8['shut'] = False; page = cfg.get(tab) or (tabs[tab][0])
+        if tab: st8['tab'] = tab; page = cfg.get(tab) or (tabs[tab][0])
         if page != st8['page']: totals.clear()
         cfg[st8['tab']] = st8['page'] = page; st8['open'].clear(); box.yview_moveto(0); changed()
 
@@ -1925,7 +1925,7 @@ def gui():
         if st8['floor'] is not None: st8['top'] = st8['floor'] - h
         g = (w, h, st8['left'], st8['top'])
         if g == st8['at']: return
-        st8['at'] = g; r.columnconfigure(0, minsize=WIDE); box.config(width=WIDE, height=h - rest);
+        st8['at'] = g; r.columnconfigure(0, minsize=WIDE); box.config(width=WIDE); (st8['atlas'].c if st8.get('slim') else box).config(width=WIDE - 4 if st8.get('slim') else WIDE, height=h - rest);
         both = u.BeginDeferWindowPos(2)           # text and panel move in the same instant
         for h_ in (hwnd, hback): both = both and u.DeferWindowPos(both, h_, None, g[2], g[3], w, h, 0x0214)
         if both: u.EndDeferWindowPos(both)
@@ -1935,7 +1935,7 @@ def gui():
     r.bind('<Button-1>', lambda e: press_(e, lambda e: grab(e) if free(e) else e.widget in (slide, *grips) or drag.clear()))
     r.bind('<B1-Motion>', lambda e: pull(e, lambda e: move(e) if drag and 'x' in drag and free(e) else None)); r.bind('<ButtonRelease-1>', lambda e: drop(e)); r.bind('<Motion>', lambda e: point(e)); back.bind('<Motion>', lambda e: point(e)); r.bind('<Double-Button-1>', lambda e: corner(e) if free(e) else None)
     back.bind('<Button-1>', lambda e: press_(e, grab)); back.bind('<B1-Motion>', lambda e: pull(e, lambda e: 'x' in drag and move(e))); back.bind('<ButtonRelease-1>', lambda e: drop(e)); back.bind('<Double-Button-1>', corner)
-    def hold(e, way, up=1): grab(e); drag.update(way=way, up=up, rest=st8['at'][1] - box.winfo_height(), extra=st8['at'][0] - WIDE, edge=st8['at'][2] + st8['at'][0], floor=st8['at'][3] + st8['at'][1])
+    def hold(e, way, up=1): grab(e); drag.update(way=way, up=up, rest=st8['at'][1] - (st8['atlas'].c if st8.get('slim') else box).winfo_height(), extra=st8['at'][0] - WIDE, edge=st8['at'][2] + st8['at'][0], floor=st8['at'][3] + st8['at'][1])
     def side_of(e):                               # which edge the mouse is on: (-1 left, 1 right, 0 none), (-1 top, 1 bottom, 0 none)
         w, h, l, t = st8['at'] or (0, 0, 0, 0); x, y = e.x_root - l, e.y_root - t
         if st8['mini'] or not (0 <= x < w and 0 <= y < h) or isinstance(e.widget, str): return 0, 0
@@ -2113,6 +2113,7 @@ def gui():
         r.columnconfigure(0, minsize=w); [g.place_forget() if mini else g.place(relx=x, rely=1, anchor=a) for g, x, a in zip(grips, (0, 1), ('sw', 'se'))]
         on = glass.get(); bg, fg = (SEL, FG) if on else (BTN, DIM)
         see.config(text='\u2713 See-through' if on else 'See-through', bg=bg, fg=fg, activebackground=bg, activeforeground=fg)
+        if st8.get('slim'): a = st8['atlas'].f; a.grid_remove() if mini else (box.grid(row=5), a.grid(row=4, column=0, sticky='we', pady=(2, 4)))
         for x in (nav, box, hint): x.grid_remove() if mini or x is hint and 'HINT' in look['hide'] else x.grid()
         pwl.grid_remove() if 'POWER' in look['hide'] and pwl.cget('bg') == GOOD or 'POWER' in look['hide'] and not mini and not news.winfo_manager() else pwl.grid()
         start(strip)
@@ -2130,7 +2131,8 @@ def gui():
         box.itemconfig(inner, state='normal' if show_ else 'hidden')
         if not show_: sloop.grid_remove(); hint.config(text='Pick a section to start')
         box.config(height=min(h, TALL), scrollregion=(0, 0, WIDE, h)); layout()
-        if HIGH and not st8['mini']:
+        if st8.get('slim') and not st8['mini']: r.update_idletasks(); m = st8['atlas'].c; m.config(width=WIDE - 4, height=max(200, HIGH - r.winfo_reqheight() + m.winfo_reqheight()) if HIGH else int(WIDE * .72))
+        elif HIGH and not st8['mini']:
             r.update_idletasks(); tall = max(40, HIGH - r.winfo_reqheight() + int(box.cget('height'))); box.config(height=tall, scrollregion=(0, 0, WIDE, max(h, tall)))
         fit()
         return done
@@ -2451,46 +2453,61 @@ def gui():
     PURE = (('impure', '#d23430'), ('normal', '#f29a18'), ('pure', '#5fbf3a'))      # the colours the map sites use
     ORES = {'OreIron': ('Iron', '#d64933'), 'OreCopper': ('Copper', '#f08a2c'), 'Stone': ('Limestone', '#f4ead0'), 'Coal': ('Coal', '#5d6370'), 'OreGold': ('Caterium', '#ffd23c'), 'RawQuartz': ('Quartz', '#f58fd0'), 'Sulfur': ('Sulfur', '#d9f03a'), 'OreBauxite': ('Bauxite', '#8a4a2b'), 'OreUranium': ('Uranium', '#35d04a'), 'SAM': ('SAM', '#8e5bff'), 'LiquidOil': ('Oil', '#15171d'), 'Geyser': ('Geysers', '#ffffff')}
 
-    def map_page(c):                              # what to show on the map, every kind can be ticked off
-        st8['title'] = 'Map'; off = chart['off']; st8['next'] = [('Map', '')]
-        def flip_(k): off.remove(k) if k in off else off.append(k); changed()
-        def all_(l, on): off[:] = [x for x in off if x not in l] + ([] if on else list(l)); changed()
-        title('SHOW ON THE MAP', size=10); f = row(2); small(f, 'Me', lambda: flip_('me'), 'me' not in off); small(f, 'Close the map' if not st8.get('shut') else 'Open the map', map_shut, 'main' if st8.get('shut') else False, side='right', padx=(4, 0))
-        title('FREE NODES', size=10); f = row(2); small(f, 'All', lambda: all_(ORES, True)); small(f, 'None', lambda: all_(ORES, False)); f = row(2, 'grid'); columns(f, 3)
-        for i, (k, (name, colour)) in enumerate(ORES.items()):
-            on = k not in off; put(make(tk.Button, f, do=lambda k=k: flip_(k), text=('\u2713 ' if on else '') + name + f' ({sum(n[0] == k for n in c.nodes)})', bg=SEL if on else BTN, fg=(colour if far_apart(colour, SEL) > 3 else FG) if on else DIM, font=('Segoe UI Semibold', 10), pady=3, wraplength=(WIDE - 40) // 3), 'grid', row=i // 3, column=i % 3, sticky='nswe', padx=1, pady=1)
-        title('PURITY', size=10); f = row(2, 'grid'); columns(f, 3)
-        for i, (word, colour) in enumerate(PURE):
-            on = word not in off; put(make(tk.Button, f, do=lambda w=word: flip_(w), text=('\u2713 ' if on else '') + word.capitalize(), bg=SEL if on else BTN, fg=colour if on else DIM, font=('Segoe UI', 10, 'bold'), pady=3), 'grid', column=i, sticky='we', padx=1)
-        tell(row(4), 'The ring shows the purity, the middle shows what it is. Nodes you already use are not shown.', DIM)
+    LOOTS = (('Somersloop', '#e2483d'), ('Mercer Sphere', '#a14be0'), ('Crash Pod', '#e08a3c'), ('Blue Power Slug', '#5fb6e8'), ('Yellow Power Slug', '#f2c94c'), ('Purple Power Slug', '#c06be8'))
+
+    def map_page(c):                              # the map, and under it what to show on it. It starts with only you and your route
+        st8['title'] = 'Map'; on = chart['on']; st8['next'] = [('Map', '')]; stops = route_left(c) if trip['route'] else []
+        def flip_(k): on.remove(k) if k in on else on.append(k); changed()
+        def all_(l): off = all(k in on for k in l); on[:] = [x for x in on if x not in l] + ([] if off else list(l)); changed()
+        def chips(l, across=4):                   # [(key, words, picture)]
+            f = row(3, 'grid'); columns(f, across)
+            for i, (k, text, art) in enumerate(l):
+                lit = k in on; art = art and st8['atlas'].picture(art)
+                put(make(tk.Button, f, 'art' if art else '', do=lambda k=k: flip_(k), text=text, bg=SEL if lit else BTN, fg=OR if lit else DIM, font=('Segoe UI Semibold', 9), pady=2, padx=4, wraplength=(WIDE - 40) // across - 34, **({'image': art, 'compound': 'left'} if art else {})), 'grid', row=i // across, column=i % across, sticky='nswe', padx=1, pady=1)
+        map_open(c, stops); chips([('me', 'Me', None), ('route', f'My route ({len(stops)})' if stops else 'My route', None), ('built', 'My buildings', None), ('bases', 'Good base spots', None)])
+        if stops: x = stops[0]; tell(row(4), f"Next: stop {x[0] + 1}, {label(x[1])}", OR, True); tell(row(), (route.where(c.me, x[1]['pos']) if c.me else '') + f"   {x[1]['pos'][0]:.0f}, {x[1]['pos'][1]:.0f}", DIM)
+        elif 'route' in on: small(row(4), 'Plan a route', lambda: go(tab='ROUTE'))
+        n_ = sum(k in on for k in ORES)
+        if unfold(('map', 'ore'), 'Free nodes' + (f'   ({n_} on)' if n_ else '')):
+            chips([(k, f'{name} ({sum(n[0] == k for n in c.nodes)})', k) for k, (name, _) in ORES.items()]); small(row(3), 'All on or off', lambda: all_(list(ORES))); f = row(3, 'grid'); columns(f, 3)
+            for i, (word, colour) in enumerate(PURE): lit = 'no ' + word not in on; put(make(tk.Button, f, do=lambda w=word: flip_('no ' + w), text='\u25cf ' + word.capitalize(), bg=SEL if lit else BTN, fg=colour if lit else DIM, font=('Segoe UI', 10, 'bold'), pady=2), 'grid', column=i, sticky='we', padx=1)
+        kinds = [k for k, _ in LOOTS]; n_ = sum(k in on for k in kinds + ['parts'])
+        if unfold(('map', 'loot'), 'Loot still out there' + (f'   ({n_} on)' if n_ else '')): left = Counter(l[0] if l[0] in kinds else 'parts' for l in LOOT if l[3] not in c.taken); chips([(k, f'{k} ({left[k]})', k) for k in kinds] + [('parts', f"Parts ({left['parts']})", None)], 3); small(row(3), 'All on or off', lambda: all_(kinds + ['parts']))
         if not c.me: tell(row(2), 'Your position is not in this save', HOT)
         if st8.get('drawn') == 'busy': tell(row(4), 'Getting the map from your game. This happens once.', OR)
         elif st8.get('drawn') == 'none': tell(row(4), 'The map picture could not be read from your game, so you only see the dots.', HOT)
         return set()
 
     def map_layers(c):
-        off, out = chart['off'], []
+        on, out, say = chart['on'], [], lambda name, p, more='': f'{name}{more}\n{p[0]:.0f}, {p[1]:.0f}' + (f'\n{lang.tr(route.where(c.me, p))}' if c.me else ''); at_ = lambda name, p, more='': (p[0], p[1], say(name, p, more))
+        if 'built' in on:
+            for k, colour in (('Machines', '#e8eaf0'), ('Generators', '#ffe14d'), ('Miners and pumps', '#7fd8c4'), ('Stations', '#6fa8ff')): out.append((None, colour, '#0b0d12', [at_(POWER_INFO.get('names', {}).get(b, b[6:-2]), p) for b, p in getattr(c, 'places', {}).get(k, ())]))
         for k, (name, colour) in ORES.items():
-            if k in off: continue
-            for p, (word, ring) in enumerate(PURE):
-                if word not in off: out.append((ring, colour, 6.5, [(n[2][0], n[2][1], f'{lang.tr(name)}, {lang.tr(word)}\n{n[2][0]:.0f}, {n[2][1]:.0f}' + (f'\n{lang.tr(route.where(c.me, n[2]))}' if c.me else '')) for n in c.nodes if n[0] == k and n[1] == p]))
+            if k in on: out += [(k, colour, ring, [at_(lang.tr(name), n[2], ', ' + lang.tr(word)) for n in c.nodes if n[0] == k and n[1] == p]) for p, (word, ring) in enumerate(PURE) if 'no ' + word not in on]
+        for k, colour in LOOTS:
+            if k in on: out.append((k, colour, '#e8eaf0', [at_(lang.tr(k), l[2]) for l in LOOT if l[0] == k and l[3] not in c.taken]))
+        if 'parts' in on: kinds = {k for k, _ in LOOTS}; out.append((None, '#b9c2d6', '#0b0d12', [at_(f'{l[1]} {lang.tr(l[0])}', l[2]) for l in LOOT if l[0] not in kinds and l[3] not in c.taken]))
+        if 'bases' in on and c.me: out.append((None, '#93e07a', '#ffffff', [at_(b['name'], b['pos']) for b in route.base_spots(c.nodes, c.me, 'Best')]))
         return out
 
-    def map_shut(): st8['shut'] = not st8.get('shut'); changed()
-
-    def map_sync():                               # the map window is there while the MAP page is open
-        on = st8['shown'] and st8['tab'] == 'MAP' and st8['picked'] and not st8['mini'] and not st8.get('shut') and st8['data']; a = st8.get('atlas')
-        if not on: return a.hide() if a and a.on else None
-        if not a:
-            import mapwin
-            a = st8['atlas'] = mapwin.Map(r, chart, lang.tr, under, map_kept, log_error, map_shut); a.w.update_idletasks(); h = st8['hmap'] = u.GetParent(a.w.winfo_id()) or a.w.winfo_id()
-            u.SetWindowLongPtrW(h, -20, u.GetWindowLongPtrW(h, -20) | 0x08000000 | 0x80)      # never takes focus, no taskbar button
+    def map_open(c, stops):
+        a = st8.get('atlas')
+        if not a: import mapwin; a = st8['atlas'] = mapwin.Map(r, chart, lang.tr, map_kept, log_error, lambda t: (r.clipboard_clear(), r.clipboard_append(t)))
         path = gamemap.ready(DATA)
-        if not path and st8.get('drawn') is None: st8['drawn'] = 'busy'; threading.Thread(target=map_fetch, daemon=True).start(); r.after(300, map_wait); r.after_idle(changed)
-        c = st8['data'][0]; a.paint((BOX, BTN, SEL, OR, FG, DIM), Z); new = not a.on; a.show(path, map_layers(c), c.me if 'me' not in chart['off'] else None, (st8['at'][2], st8['at'][3], st8['at'][0]))
-        if new: u.ShowWindow(st8['hmap'], 4); u.SetWindowPos(st8['hmap'], -1, 0, 0, 0, 0, 0x13)
+        if not path and st8.get('drawn') is None: st8['drawn'] = 'busy'; threading.Thread(target=map_fetch, daemon=True).start(); r.after(300, map_wait)
+        a.paint((BG, BTN, SEL, FG, DIM), Z); a.show(path, map_layers(c), c.me if 'me' in chart['on'] else None, [(i + 1, x['pos'][0], x['pos'][1], f"{i + 1}. {label(x)}\n{x['pos'][0]:.0f}, {x['pos'][1]:.0f}") for i, x in stops] if 'route' in chart['on'] else [])
 
-    def map_kept(): chart.update(box=list(st8['atlas'].box), at=[round(v, 3) for v in st8['atlas'].at]); remember()
+    def map_kept(at): chart['at'] = [round(v, 3) for v in at]; st8.get('atwait') and r.after_cancel(st8['atwait']); st8['atwait'] = r.after(1500, lambda: (st8.update(atwait=None), remember()))
+
+    def map_size():                               # the MAP page has a size of its own: a map needs more room than a list
+        nonlocal WIDE, HIGH
+        m = st8['tab'] == 'MAP' and st8['picked'] and not (st8['resume'] and trip['route'])
+        if m == bool(st8.get('slim')): return
+        if m:
+            st8['slim'] = (WIDE, HIGH); WIDE, HIGH = max(420, min(900, chart['wide'])), chart['high']; s = under(st8['left'] + 40, st8.get('top', 0) + 15)
+            if s and st8['pin'] is None: WIDE = max(420, min(WIDE, s.right - st8['left'] - 30))
+        else: chart.update(wide=WIDE, high=HIGH); WIDE, HIGH = st8.pop('slim'); st8['atlas'].hide(); st8['atlas'].f.grid_remove(); box.grid(row=4)
+        box.config(width=WIDE); box.itemconfig(inner, width=WIDE - 12)
 
     def map_fetch():                              # in a program of its own that only works when nothing else wants the processor, so the game does not feel it
         try: subprocess.run(ME + ['--map'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000040, timeout=300)
@@ -2646,7 +2663,7 @@ def gui():
         if st8['shown']: u.LockWindowUpdate(wintypes.HWND(hwnd))
         try: return draw_all(c, phase)
         finally:
-            u.LockWindowUpdate(None); frost(); fit(); map_sync()      # Windows ignores the order of the two windows while the picture is held still
+            u.LockWindowUpdate(None); frost(); fit()      # Windows ignores the order of the two windows while the picture is held still
 
     def sloop_button():
         c = st8['data'][0]
@@ -2656,7 +2673,7 @@ def gui():
         sloop.grid(row=5, column=0, sticky='we', pady=(10, 4))
 
     def draw_all(c, phase):
-        st8['next'], st8['title'] = [], None
+        st8['next'], st8['title'] = [], None; map_size()
         if scale(costs, rater.d, c.parts): rater.__init__(rater.d); st8['rated'] = None      # another world, other amounts
         st8['choices'] = options(c, costs, rater.d); st8['recs'] = chosen(st8['choices'], costs, picks, c.boost)
         draw_nav(c)
@@ -2664,7 +2681,7 @@ def gui():
         page, done = st8['page'], set(); route_check(c)
         if st8['resume'] and trip['route'] and route_left(c): sloop.grid_remove(); return finish(half_done(c), 'Later keeps it under ROUTES, My route')
         if st8['tab'] == 'ROUTE': sloop.grid_remove(); return finish(pick_page(c) if page == 'Pick' else spots_page(c) if page == 'Spots' else stops_page(c), 'Straight line distances, from where you were at the last save')
-        if st8['tab'] == 'MAP': sloop.grid_remove(); return finish(map_page(c), 'Drag the map to move, scroll to zoom')
+        if st8['tab'] == 'MAP': sloop.grid_remove(); return finish(map_page(c), 'Read from your game and your last save')
         if st8['tab'] == 'WATT': sloop.grid_remove(); return finish(power_page(c), 'Counted for everything running at the same time')
         if st8['tab'] == 'HELP': sloop.grid_remove(); return finish(welcome_page(), 'You find this page again under ABOUT')
         if st8['tab'] == 'PLAN': sloop.grid_remove(); return finish(factory_page(c), 'Uses your recipes and the costs of this world')
