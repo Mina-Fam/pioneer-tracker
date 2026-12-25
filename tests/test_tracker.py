@@ -164,9 +164,8 @@ class Routes(unittest.TestCase):
     def test_suggestion(self):
         left = {'Rotor': 40, 'Motor': 30, 'Iron Plate': 90, 'Wire': 10, 'Somersloop': 9, 'Mercer Sphere': 0, 'Crash Pod': 5}; worth = {'Rotor': 140, 'Motor': 1520, 'Iron Plate': 6, 'Wire': 6}
         want = T.suggest({'Rotor': 60, 'Motor': 20, 'Iron Plate': 50, 'Wire': 9000}, {'Rotor': 20, 'Iron Plate': 10}, left, worth)
-        self.assertEqual(want, {'Motor': 25, 'Rotor': 50, 'Somersloop': 2, 'Crash Pod': 2})      # the two worth most, nothing the map is out of
+        self.assertEqual(want, {'Motor': 20, 'Rotor': 40, 'Somersloop': 2, 'Crash Pod': 2})      # the two worth most, nothing the map is out of
         self.assertEqual(T.suggest({}, {}, {'Rotor': 40}, worth), {})
-        for k, v in want.items(): self.assertIn(v, route.STEPS[k in route.COLLECT])
 
     def test_nearby(self):
         loot = route.load(); pod = next(l for l in loot if l[0] == 'Crash Pod'); near = route.nearby(pod[2], loot, {pod[3]}, {})

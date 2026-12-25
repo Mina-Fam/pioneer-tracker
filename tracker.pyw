@@ -241,7 +241,7 @@ def good_plan(p):
     return {'factory': {k: v for k, v in d('factory') if type(v) in (int, float) and 0 < v < 1e6},
             'adds': {k: v for k, v in d('adds') if isinstance(v, list) and len(v) == 2 and type(v[0]) is int and 0 < v[0] < 1000 and type(v[1]) is bool},
             'ores': {k: v for k, v in d('ores') if v in PURITY}, 'nodes': {k: v for k, v in d('nodes') if type(v) is int and 0 < v < 1000},
-            'picks': {k: v for k, v in d('picks') if isinstance(v, str)}, 'want': {k: v for k, v in d('want') if k in known and v in route.STEPS[k in route.COLLECT]},
+            'picks': {k: v for k, v in d('picks') if isinstance(v, str)}, 'want': {k: v for k, v in d('want') if k in known and type(v) is int and 0 <= v < 100000},
             'todo': {k: v for k, v in d('todo') if type(v) is int and 0 < v < 100000},
             'loops': [k for k in p['loops'] if isinstance(k, str)] if isinstance(p.get('loops'), list) else [], 'shards': p.get('shards') is True, 'zero': p.get('zero') is True, 'gen': p['gen'] if isinstance(p.get('gen'), str) else None}
 
@@ -262,14 +262,15 @@ def settings(path):
     if len(p) not in (2, 3) or any(type(v) not in (int, float) for v in p[:2]) or type((p + [None])[2]) not in (int, float, type(None)): c.pop('place')
     if 'picks' in c: c['picks'] = {k: v for k, v in c['picks'].items() if isinstance(v, str)}
     if 'adds' in c: c['adds'] = {k: v for k, v in c['adds'].items() if isinstance(v, list) and len(v) == 2 and type(v[0]) is int and 0 < v[0] < 1000 and type(v[1]) is bool}
-    ok = {'want': lambda v: isinstance(v, dict), 'km': lambda v: v in route.KM, 'foes': lambda v: v in (0, 1, 2, 3), 'space': lambda v: v in ('now', 'empty', 'off'), 'route': good_route}
+    ok = {'want': lambda v: isinstance(v, dict), 'km': lambda v: type(v) is int and 0 <= v < 1000, 'foes': lambda v: v in (0, 1, 2, 3), 'space': lambda v: v in ('now', 'empty', 'off'), 'route': good_route}
     t = {k: v for k, v in c.get('trip', {}).items() if (ok[k](v) if k in ok else type(v) is bool)}
-    if 'want' in t: known = {l[0] for l in LOOT}; t['want'] = {k: v for k, v in t['want'].items() if k in known and v in route.STEPS[k in route.COLLECT]}
+    if 'want' in t: known = {l[0] for l in LOOT}; t['want'] = {k: v for k, v in t['want'].items() if k in known and type(v) is int and 0 <= v < 100000}
     c['loops'] = [k for k in c.get('loops', []) if isinstance(k, str)]
     c['ores'] = {k: v for k, v in c.get('ores', {}).items() if v in PURITY}; c['nodes'] = {k: v for k, v in c.get('nodes', {}).items() if type(v) is int and 0 < v < 1000}
     c['todo'] = {k: v for k, v in c.get('todo', {}).items() if type(v) is int and 0 < v < 100000}
     c['motors'] = {k: v for k, v in c.get('motors', {}).items() if type(v) is int and 0 < v < 100000}
     c['factory'] = {k: v for k, v in c.get('factory', {}).items() if type(v) in (int, float) and 0 < v < 1e6}; c['keys'] = good_keys(c.get('hotkeys'))      # 'keys' was 0.1.23, with other standard keys
+    if not key_code(c.get('next')): c.pop('next', None)
     c['trip'] = t; s = c.get('spot', {})
     c['spot'] = {k: v for k, v in s.items() if k == 'sort' and v in route.SORTS or k == 'by' and v in route.BASE_SORTS or k == 'kind' and (v is None or isinstance(v, str))}
     c['routes'] = good_routes(c.get('routes'))
@@ -730,7 +731,7 @@ def suggest(need, have, left, worth):
     want = {}
     lack = {k: math.ceil(need.get(k, 0) - have.get(k, 0)) for k in left if k not in route.COLLECT}
     good = sorted((k for k, n in lack.items() if n > 0 and left[k] * 4 >= n), key=lambda k: (-worth.get(k, 0), k))
-    for k in good[:2]: want[k] = next((x for x in route.STEPS[False] if x >= min(lack[k], left[k], 100)), 0)      # as much as one trip is good for
+    for k in good[:2]: want[k] = min(lack[k], left[k])      # what you are short of, or all there is
     for k, n in (('Somersloop', 2), ('Mercer Sphere', 3), ('Crash Pod', 2)):
         if left.get(k): want[k] = n
     return want
@@ -1684,6 +1685,10 @@ def gui():
             if free and not mine: u.UnregisterHotKey(None, 9)
             typing = not held and not re.fullmatch(r'F\d+|Insert|Home|End|Page Up|Page Down|Pause|Scroll Lock|Num Lock|Print Screen', k); nice = key_name(k)
             st8['key_note'] = f'{nice} is taken by another program. Choose another one.' if not free else f'Careful: {nice} does nothing else anymore while the tracker runs, also not in the game.' if typing else None
+            if free and which == 'next':
+                if k in cfg['keys'].values(): st8['key_note'] = f'{nice} is one of the other keys here. Choose another one.'
+                else: cfg['next'] = k; st8.get('ear') and u.PostThreadMessageW(st8['ear'], 0x8001, 0, 0)
+                remember(); return changed()
             set_key(which, k) if free else changed()
         def listen(end, before):
             if st8.get('choose') != which: return
@@ -1741,8 +1746,8 @@ def gui():
         names = {'Power bar': 'POWER', 'TIERS': 'TIERS', 'MAM': 'MAM', 'DRIVES': 'DRIVES', 'ROUTES': 'ROUTE', 'POWER': 'WATT', 'FACTORY': 'PLAN', 'COUPONS': 'SINK', 'MAP': 'MAP', 'Bottom line': 'HINT'}
         title('WHAT TO SHOW'); pick(names, 3, lambda k: names[k] not in look['hide'], lambda k: relook(hide=[x for x in look['hide'] if x != names[k]] + ([] if names[k] in look['hide'] else [names[k]])))
         title('KEYS')
-        for w, text in (('hide', 'Show or hide'), ('open', 'Open'), ('close', 'Close')):
-            f = row(3); tell(f, text); on = st8.get('choose') == w; on and tell(f, 'Press a key...', OR); small(f, key_name(cfg['keys'][w]), lambda w=w: choose(w), 'main' if on else False, side='right', padx=(4, 0))
+        for w, text in (('hide', 'Show or hide'), ('open', 'Open'), ('close', 'Close'), ('next', 'Next stop of a route')):
+            f = row(3); tell(f, text); on = st8.get('choose') == w; on and tell(f, 'Press a key...', OR); small(f, key_name(cfg['keys'].get(w) or cfg.get('next') or 'F10'), lambda w=w: choose(w), 'main' if on else False, side='right', padx=(4, 0))
         tell(row(2), 'Click a key, then press the new one. Any key works, also with Ctrl, Alt or Shift. Esc stops.', DIM)
         if st8.get('key_note'): tell(row(2), st8['key_note'], OR)
         tell(row(2), 'Open or close works when Steam starts the tracker with the game.', DIM)
@@ -1794,13 +1799,13 @@ def gui():
         fit()
 
     def hide():
-        hint_off(); st8['shown'] = False; news.grid_forget(); u.ShowWindow(hwnd, 0); u.ShowWindow(hback, 0)
+        hint_off(); st8['shown'] = False; ear_next(); news.grid_forget(); u.ShowWindow(hwnd, 0); u.ShowWindow(hback, 0)
 
     def planned():                                # all that is planned in this world, every world keeps its own
         return {'factory': making, 'todo': todo, 'adds': adds, 'ores': ores, 'nodes': node_n, 'picks': picks, 'want': trip['want'], 'loops': loops, 'shards': shards[0], 'zero': bool(st8.get('zero')), 'gen': st8.get('gen')}
 
     def remember():
-        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes, 'plan': planned()}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': (st8.get('slim') or (WIDE,))[0], 'tall': TALL, 'high': (st8.get('slim') or (0, HIGH))[1], 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'ores': ores, 'nodes': node_n, 'shards': shards[0], 'loops': loops, 'hotkeys': cfg['keys'], 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look, 'map': {**chart, **({'wide': WIDE, 'high': HIGH} if st8.get('slim') else {})}})
+        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes, 'plan': planned()}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': (st8.get('slim') or (WIDE,))[0], 'tall': TALL, 'high': (st8.get('slim') or (0, HIGH))[1], 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'ores': ores, 'nodes': node_n, 'shards': shards[0], 'loops': loops, 'hotkeys': cfg['keys'], 'next': cfg.get('next'), 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look, 'map': {**chart, **({'wide': WIDE, 'high': HIGH} if st8.get('slim') else {})}})
         except OSError: pass
 
     def changed():                                # another page or plan: new list, no announcements
@@ -1837,6 +1842,9 @@ def gui():
     slide.bind('<B1-Motion>', lambda e: box.yview_moveto(slide.grab[1] + (e.y_root - slide.grab[0]) / max(1, box.winfo_height())))
     strip.bind('<Button-1>', flip)
 
+    card = tk.Frame(r, cursor='hand2'); card.columnconfigure(1, weight=1); dial = tk.Canvas(card, width=70, height=70, highlightthickness=0); dial.grid(row=0, column=0, rowspan=3, padx=(0, 10))      # the way to the next stop
+    c_what, c_way, c_more = (tk.Label(card, anchor='w', justify='left', wraplength=SMALL - 84) for _ in range(3)); [w.grid(row=i, column=1, sticky='we') for i, w in enumerate((c_what, c_way, c_more))]; [w.bind('<Button-1>', flip) for w in (card, dial, c_what, c_way, c_more)]
+
     grips = [tk.Label(r, text=t, bg=BTN, fg=DIM, font=('Segoe UI', 8), cursor=k, padx=1, pady=0) for t, k in (('\u25e3', 'size_ne_sw'), ('\u25e2', 'size_nw_se'))]      # drag one to resize, there is one on each side
     drag = {}
     tip = tk.Toplevel(r, bg='#4a4f63'); tip.withdraw(); tip.overrideredirect(True); tip.attributes('-topmost', True)      # the small label when the mouse rests on a button
@@ -1849,7 +1857,7 @@ def gui():
             if 'text' in k: w.english = k['text']; k['text'] = turn(k['text'], k.get('font'), k.get('wraplength'))
             return plain(*a, **k)
         w.config = w.configure = config; w.again = lambda: plain(text=turn(w.english)); w.again()
-    outside = [head, news, pwl, hint, said, sloop, see, *tops.values()]; [translated(w) for w in outside]
+    outside = [head, news, pwl, hint, said, sloop, see, c_what, c_way, c_more, *tops.values()]; [translated(w) for w in outside]
 
     def speak(code):                              # another language, right away
         lang.use(code, docs_path(), DATA); [w.again() for w in outside]; changed()
@@ -2116,9 +2124,11 @@ def gui():
         if st8.get('slim'): a = st8['atlas'].f; a.grid_remove() if mini else (box.grid(row=5), a.grid(row=4, column=0, sticky='we', pady=(2, 4)))
         for x in (nav, box, hint): x.grid_remove() if mini or x is hint and 'HINT' in look['hide'] else x.grid()
         pwl.grid_remove() if 'POWER' in look['hide'] and pwl.cget('bg') == GOOD or 'POWER' in look['hide'] and not mini and not news.winfo_manager() else pwl.grid()
-        start(strip)
-        if not mini: end(strip); strip.grid_remove(); return
-        sloop.grid_remove(); strip.grid()
+        r.config(pady=8 if mini or 'HINT' not in look['hide'] else 14); start(strip)
+        if not mini: end(strip); strip.grid_remove(); card.grid_remove(); return
+        sloop.grid_remove()
+        if st8['data'] and arrow(st8['data'][0]): end(strip); strip.grid_remove(); card.grid(row=3, column=0, sticky='we', pady=(2, 4)); return
+        card.grid_remove(); strip.grid()
         rows = [(st8['title'] or (st8['page'] if st8['next'] else st8['page'] + ' is all done!'), None)] + st8['next'][:3]
         for n, (name, rest) in enumerate(rows):
             put(make(tk.Label, strip, do=flip, text=name, fg=OR if rest is None else FG, font=('Segoe UI', 9, 'bold') if rest is None else ('Segoe UI Semibold', 10), anchor='w'), 'grid', row=n, sticky='w')
@@ -2154,13 +2164,15 @@ def gui():
     def step(k, way):                             # bigger or smaller amount; k None = the distance
         l = route.KM if k is None else route.STEPS[k in route.COLLECT]
         now = trip['km'] if k is None else trip['want'][k]
-        v = l[max(0, min(len(l) - 1, l.index(now) + way))]
+        way = 0 if not now and way > 0 else way; v = next((x for x in (l[:-1] if way > 0 else l[-2::-1]) if not now and way < 0 or (x > now if way > 0 else x < now)), 0 if way > 0 else l[0]) if way else 0      # from any number to the next round one, after the biggest comes no limit (0)
         if k is None: trip['km'] = v
         else: trip['want'][k] = v
         changed()
 
     def flick(what, k=None):
-        if k: trip['want'].pop(k) if k in trip['want'] else trip['want'].update({k: 0})
+        if k and k in trip['want']: trip['want'].pop(k)
+        elif k:                                   # starts with what you need now, or later, or all
+            c = st8['data'][0]; i = next((a for a, b in costs['names'].items() if b == k), None); n = next((x for w in ('now', 'later') if (x := math.ceil(still_needed(c, costs, st8['recs'], w)[i] - c[i])) > 0), 0) if i else 0; trip['want'][k] = min(n, left_on_map(c)[k])
         else: trip[what] = not trip[what]
         changed()
 
@@ -2205,19 +2217,32 @@ def gui():
         trip['route'] = {'start': time.time(), 'stops': [{'pos': x['pos'], 'items': [list(i[:3]) for i in x['items']]} for x in a['stops']], 'got': [], 'back': trip['back']}
         go('Stops')
 
+    def pad_(k): st8['pad'] = None if st8.get('pad') == k else k; st8['typed'] = ''; changed()
+
+    def pad_of(k):                                # number buttons: the tracker never takes the keyboard away from the game
+        if st8.get('pad') != k: return
+        def press(t):
+            now = st8.get('typed') or ''; st8['typed'] = now[:-1] if t == '\u232b' else (now + t).lstrip('0')[:3 if k == 'km' else 5]; n = int(st8['typed'] or 0); trip.update(km=n) if k == 'km' else trip['want'].update({k: n}); changed()
+        f = row(2, 'grid'); columns(f, 6)
+        for n, t in enumerate(('1', '2', '3', '4', '5', '\u232b', '6', '7', '8', '9', '0', 'OK')): put(make(tk.Button, f, do=(lambda: pad_(k)) if t == 'OK' else lambda t=t: press(t), text=t, bg=MAIN if t == 'OK' else BTN, fg='#ffffff' if t == 'OK' else FG, font=('Segoe UI', 11, 'bold'), pady=3), 'grid', row=n // 6, column=n % 6, sticky='we', padx=1, pady=1)
+        tell(row(), 'Nothing typed means no limit.' if k == 'km' else 'Nothing typed means all of them.', DIM)
+
     def pick_page(c):
         st8['title'] = 'Open to pick your loot'; think(c)
-        f = row(4); tell(f, 'MAX TRIP', OR, True); small(f, '\u2212', lambda: step(None, -1)); tell(f, f"{trip['km']} km" if trip['km'] else 'No limit', bold=True); small(f, '+', lambda: step(None, 1))
+        f = row(4); tell(f, 'MAX TRIP', OR, True); small(f, '\u2212', lambda: step(None, -1)); small(f, f"{trip['km']} km" if trip['km'] else 'No limit', lambda: pad_('km'), int(st8.get('pad') == 'km')); small(f, '+', lambda: step(None, 1)); pad_of('km')
         small(f, 'And back', lambda: flick('back'), trip['back'], side='right', padx=(4, 0))
         f = row(3); small(f, 'Skip gas', lambda: flick('nogas'), trip['nogas']); small(f, 'Skip uranium', lambda: flick('norad'), trip['norad'])
         small(f, route.FOES[trip['foes']], lambda: (trip.update(foes=(trip['foes'] - 1) % 4), changed()), trip['foes'] < 3)
         if c.pockets:
             free = c.pockets[0] - len(c.pockets[1]); f = row(3); tell(f, 'POCKETS', OR, True)
             small(f, {'now': f"{free} free slot{'s' * (free != 1)} now" if free else 'No free slots', 'empty': f'I empty them first ({c.pockets[0]})', 'off': "Don't count space"}[trip['space']], lambda: (trip.update(space={'now': 'empty', 'empty': 'off', 'off': 'now'}[trip['space']]), changed()), trip['space'] != 'off')
-        left, want = left_on_map(c), aim(c)
+        left, want = left_on_map(c), aim(c); ids_ = {v: k for k, v in costs['names'].items()}; short_, later_ = (still_needed(c, costs, st8['recs'], w) for w in ('now', 'later')) if trip['want'] else ({}, {})
         for k, a in trip['want'].items():
             f = row(3); small(f, '\u2715', lambda k=k: flick(None, k)); tell(f, k)
-            small(f, '+', lambda k=k: step(k, 1), side='right', padx=(4, 0)); tell(f, f'{a:,}' if a else 'All', bold=True, side='right', padx=(4, 0)); small(f, '\u2212', lambda k=k: step(k, -1), side='right')
+            small(f, '+', lambda k=k: step(k, 1), side='right', padx=(4, 0)); small(f, f'{a:,}' if a else 'All', lambda k=k: pad_(k), int(st8.get('pad') == k), side='right', padx=(4, 0)); small(f, '\u2212', lambda k=k: step(k, -1), side='right'); pad_of(k)
+            i = ids_.get(k); own_ = c[i] if i else 0; now_, then_ = (max(0, math.ceil(x.get(i, 0) - own_)) for x in (short_, later_)); f = row()      # what the plan of the player asks for, next to what is there
+            tell(f, f'You have {own_:,}, ' + (f'you need {now_:,} more now' if now_ else f'{then_:,} more for later' if then_ else 'enough for now'), OK if now_ else '#8ab8ea' if then_ else DIM); good_ = min(now_ or then_, left[k])
+            if good_ and good_ != a: small(f, f'Take {good_:,}', lambda k=k, n=good_: (trip['want'].update({k: n}), changed()), side='right', padx=(4, 0))
         if want and not trip['want'] and c.me:
             title('SUGGESTED FOR YOU', OR, 10); tell(row(), 'Nothing is picked, so this is what helps you most now.', DIM); f = row(3); small(f, 'Change it', lambda: (trip.update(want=dict(want)), changed())); small(f, 'Start from zero', lambda: (st8.update(zero=True), changed()))
         elif (trip['want'] or st8.get('zero')) and c.me:
@@ -2376,7 +2401,28 @@ def gui():
         return set()
 
     def mark(i):
-        trip['route']['got'].append(i); changed()
+        t = trip['route']; t['got'].append(i); t['at'] = [*t['stops'][i]['pos'], time.time()]; changed()
+
+    def here(c):                                  # where you are as far as the tracker knows: the stop you marked last, or the last save if that is newer
+        a = (trip['route'] or {}).get('at'); return tuple(a[:3]) if isinstance(a, list) and len(a) == 4 and a[3] > (st8['time'] or 0) else c.me
+
+    def next_stop():                              # with the key
+        if st8['data'] and trip['route'] and (l := route_left(st8['data'][0])): mark(l[0][0]); play('done')
+
+    def arrow(c):                                 # the small strip while you follow a route. True if there is one
+        l = route_left(c) if trip['route'] and not st8['resume'] else []; me = here(c)
+        if not l or not me: return False
+        i, x = l[0]; p = x['pos']; dx, dy, dz = (b - a for a, b in zip(me, p)); far = math.hypot(dx, dy) or 1; a, b = dx / far, dy / far
+        card.config(bg=BG); dial.config(bg=BG); dial.delete('all'); dial.create_oval(3, 3, 67, 67, fill=BTN, outline=SEL, width=2)
+        for t, u_, v in (('N', 35, 11), ('E', 59, 35), ('S', 35, 59), ('W', 11, 35)): dial.create_text(u_, v, text=t, fill=OR if t == 'N' else DIM, font=('Segoe UI', 7, 'bold'))
+        dial.create_polygon(*(v for u_, w in ((24, 0), (-13, 11), (-7, 0), (-13, -11)) for v in (35 + a * u_ - b * w, 35 + b * u_ + a * w)), fill=OR, outline='#ffffff', width=1)
+        turn = round(math.degrees(math.atan2(dx, -dy))) % 360; k = key_name(st8['nextkey']) if st8.get('nextkey') else ''
+        c_what.config(text=label(x), bg=BG, fg=FG, font=Z(('Segoe UI', 10, 'bold'))); c_way.config(text=f'{route.where(me, p)}', bg=BG, fg=OR, font=Z(('Segoe UI', 11, 'bold')))
+        c_more.config(text=f"Stop {i + 1} of {len(trip['route']['stops'])}, {turn}\u00b0 on the compass" + (f'\n{k}: next stop' if k else ''), bg=BG, fg=DIM, font=Z(('Segoe UI Semibold', 9))); return True
+
+    def ear_next():                               # the key for the next stop only works while there is a route
+        on = bool(st8['shown'] and trip['route'] and st8['data'] and route_left(st8['data'][0]))
+        if on != bool(st8.get('hears')): st8['hears'] = on; st8.get('ear') and u.PostThreadMessageW(st8['ear'], 0x8001, 0, 0)
 
     def route_left(c, t=None):                            # [(number, stop with only what is still there)]
         info = {l[3]: l for l in LOOT}; todo = []; t = t or trip['route'] or {'stops': [], 'got': []}
@@ -2465,7 +2511,8 @@ def gui():
                 lit = k in on; art = art and st8['atlas'].picture(art)
                 put(make(tk.Button, f, 'art' if art else '', do=lambda k=k: flip_(k), text=text, bg=SEL if lit else BTN, fg=OR if lit else DIM, font=('Segoe UI Semibold', 9), pady=2, padx=4, wraplength=(WIDE - 40) // across - 34, **({'image': art, 'compound': 'left'} if art else {})), 'grid', row=i // across, column=i % across, sticky='nswe', padx=1, pady=1)
         map_open(c, stops); chips([('me', 'Me', None), ('route', f'My route ({len(stops)})' if stops else 'My route', None), ('built', 'My buildings', None), ('bases', 'Good base spots', None)])
-        if stops: x = stops[0]; tell(row(4), f"Next: stop {x[0] + 1}, {label(x[1])}", OR, True); tell(row(), (route.where(c.me, x[1]['pos']) if c.me else '') + f"   {x[1]['pos'][0]:.0f}, {x[1]['pos'][1]:.0f}", DIM)
+        if stops: x = stops[0]; tell(row(4), f"Next: stop {x[0] + 1}, {label(x[1])}", OR, True); tell(row(), (route.where(here(c), x[1]['pos']) if c.me else '') + f"   {x[1]['pos'][0]:.0f}, {x[1]['pos'][1]:.0f}", DIM)
+        if stops: small(row(3), 'FOLLOW THE ARROW', lambda: (st8.update(mini=True), changed()), 'main')
         elif 'route' in on: small(row(4), 'Plan a route', lambda: go(tab='ROUTE'))
         n_ = sum(k in on for k in ORES)
         if unfold(('map', 'ore'), 'Free nodes' + (f'   ({n_} on)' if n_ else '')):
@@ -2495,7 +2542,7 @@ def gui():
         if not a: import mapwin; a = st8['atlas'] = mapwin.Map(r, chart, lang.tr, map_kept, log_error, lambda t: (r.clipboard_clear(), r.clipboard_append(t)))
         path = gamemap.ready(DATA)
         if not path and st8.get('drawn') is None: st8['drawn'] = 'busy'; threading.Thread(target=map_fetch, daemon=True).start(); r.after(300, map_wait)
-        a.paint((BG, BTN, SEL, FG, DIM), Z); a.show(path, map_layers(c), c.me if 'me' in chart['on'] else None, [(i + 1, x['pos'][0], x['pos'][1], f"{i + 1}. {label(x)}\n{x['pos'][0]:.0f}, {x['pos'][1]:.0f}") for i, x in stops] if 'route' in chart['on'] else [])
+        a.paint((BG, BTN, SEL, FG, DIM), Z); a.show(path, map_layers(c), here(c) if 'me' in chart['on'] else None, [(i + 1, x['pos'][0], x['pos'][1], f"{i + 1}. {label(x)}\n{x['pos'][0]:.0f}, {x['pos'][1]:.0f}") for i, x in stops] if 'route' in chart['on'] else [])
 
     def map_kept(at): chart['at'] = [round(v, 3) for v in at]; st8.get('atwait') and r.after_cancel(st8['atwait']); st8['atwait'] = r.after(1500, lambda: (st8.update(atwait=None), remember()))
 
@@ -2569,7 +2616,7 @@ def gui():
         done = {f'Stop {i + 1}' for i in range(len(t['stops']))} - {f'Stop {i + 1}' for i, _ in todo}
         if not todo:
             st8['title'] = 'Route is done!'; title('ROUTE IS DONE!', OK, 16); small(row(6), 'Plan a new one', lambda: go('Pick')); return done
-        me = c.me or todo[0][1]['pos']; km = route.tour_len(me, [x for _, x in todo], t['back']) / 1000
+        me = here(c) or todo[0][1]['pos']; km = route.tour_len(me, [x for _, x in todo], t['back']) / 1000
         title(f"{len(done)} OF {len(t['stops'])} STOPS DONE  -  {km:.1f} KM TO GO", OK, 11)
         path = [me] + [x['pos'] for _, x in todo] + ([me] if t['back'] else [])
         pods = route.passing(path, LOOT, c.taken | {q[2] for x in t['stops'] for q in x['items']}, trip) if trip['pods'] else {}
@@ -2579,6 +2626,7 @@ def gui():
                 for q in x['items']: bag[q[0]] += q[1]
             need = route.slots(bag, space); tell(row(), f"Needs {need} slot{'s' * (need != 1)}, " + (f"you have {space['free']} free." if space['free'] else 'no free slots.') + (f" Empty {need - space['free']} first." if need > space['free'] else ''), HOT if need > space['free'] else FG); bag = Counter()
         f = row(4); small(f, 'Making the copy...' if st8['made'] == 'busy' else 'ADD STOPS TO MY MAP', lambda: st8['made'] == 'busy' or (map_copy(c), changed()), 'main')
+        small(f, 'FOLLOW THE ARROW', lambda: (st8.update(mini=True), changed()), 'main')
         small(f, 'Stop route', lambda: (pause(), go('Pick')), side='right', padx=(4, 0))
         small(row(4), 'Crash pods on the way', lambda: flick('pods'), trip['pods'])
         if st8['made'] == 'in': tell(row(4), 'Loaded! Your stops are on your map and compass, called R1, R2 and so on.', OK)
@@ -2663,7 +2711,7 @@ def gui():
         if st8['shown']: u.LockWindowUpdate(wintypes.HWND(hwnd))
         try: return draw_all(c, phase)
         finally:
-            u.LockWindowUpdate(None); frost(); fit()      # Windows ignores the order of the two windows while the picture is held still
+            u.LockWindowUpdate(None); frost(); fit(); ear_next()      # Windows ignores the order of the two windows while the picture is held still
 
     def sloop_button():
         c = st8['data'][0]
@@ -2830,6 +2878,8 @@ def gui():
     def tick():
         try:
             if os.path.exists(bye): os.remove(bye); r.after(1, quit_); return
+            if st8.pop('step', None): next_stop()
+            if st8.pop('heard', None) and st8['mini'] and st8['data']: layout(); fit()
             if st8['flip']:
                 st8['flip'] = False; flip(); st8['shown'] or show()
             if st8['hot'] or os.path.exists(flag):
@@ -2880,15 +2930,16 @@ def gui():
     def hotkey():
         if os.environ.get('TRACKER_TEST'): return      # tests must not take the key away from the real one
         def take():
-            u.UnregisterHotKey(None, 1); u.UnregisterHotKey(None, 2); k = cfg['keys']['hide']
+            [u.UnregisterHotKey(None, x) for x in (1, 2, 3)]; k = cfg['keys']['hide']
             held, code = key_code(k)
             if u.RegisterHotKey(None, 1, 0x4000 | held, code): keys['hide'] = key_name(k)
             elif u.RegisterHotKey(None, 1, 0x4003, 0x50): keys['hide'] = 'Ctrl+Alt+P'      # another program has it
             else: keys['hide'] = ''
             keys['size'] = 'Shift+' + key_name(k) if not held & 4 and u.RegisterHotKey(None, 2, 0x4004 | held, code) else ''
+            n = next(x for x in (cfg.get('next') or 'F10', 'F10', 'F11') if x not in cfg['keys'].values()); st8['nextkey'] = n if st8.get('hears') and u.RegisterHotKey(None, 3, 0x4000 | key_code(n)[0], key_code(n)[1]) else ''; st8['heard'] = True
         st8['ear'] = k32.GetCurrentThreadId(); take(); m = wintypes.MSG()
         while u.GetMessageW(ctypes.byref(m), None, 0, 0) > 0:
-            if m.message == 0x0312 and not choosing(): st8['hot' if m.wParam == 1 else 'flip'] = True
+            if m.message == 0x0312 and not choosing(): st8[{1: 'hot', 2: 'flip'}.get(m.wParam, 'step')] = True
             elif m.message == 0x8001: take()
 
     hwnd = hback = 0; back.attributes('-topmost', True); back.attributes('-alpha', 0.0); back.geometry('+-9000+-9000'); back.deiconify(); back.update(); r.attributes('-topmost', True); r.geometry('+-9000+-9000'); r.update_idletasks(); r.deiconify(); r.update()      # made off the screen, so nothing flashes
