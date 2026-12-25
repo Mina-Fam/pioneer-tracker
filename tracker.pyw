@@ -1216,6 +1216,7 @@ def gui():
     for k, l, first in (('theme', THEMES, 'Night'), ('size', SIZES, 'Normal'), ('panel', PANEL, 'Medium')):
         if not isinstance(look[k], str) or look[k] not in l: look[k] = first
     look['hide'] = [x for x in look['hide'] if isinstance(x, str)] if isinstance(look['hide'], list) else []
+    if not look.get('calm'): look['calm'] = True; look['hide'] = sorted({*look['hide'], 'HINT'})      # the bottom line is off until it is turned on, also for who had the tracker before
     look['own'] = {k: v for k, v in look['own'].items() if k in PARTS and re.fullmatch('#[0-9a-fA-F]{6}', str(v))} if isinstance(look['own'], dict) else {}
     st8 = {'world': None, 'said': None, 'ghost': False, 'near': None, 'tight': None, 'copied': 0, 'which': None, 'key': None, 'new': None, 'busy': False, 'prev': {}, 'time': None, 'done': None, 'pw': None,
            'shown': False, 'until': 0, 'hot': False, 'flip': False, 'seen': False, 'gone': 0,
@@ -1727,7 +1728,7 @@ def gui():
         tell(row(2), 'Open or close works when Steam starts the tracker with the game.', DIM)
         title('POWER POP-UPS AND SOUNDS'); pop_switch()
         if 'POWER' in look['hide'] and not quiet: tell(row(2), 'Power warnings still pop up when something is wrong.', DIM)
-        small(row(8), 'Reset the whole look', lambda: relook(theme='Night', own={}, size='Normal', panel='Medium', hide=[]))
+        small(row(8), 'Reset the whole look', lambda: relook(theme='Night', own={}, size='Normal', panel='Medium', hide=['HINT']))
         languages(); title('ABOUT'); small(row(), 'Show the welcome page', lambda: go(tab='HELP')); tell(row(), f'Version {VERSION}'); small(row(4), 'Look for a new version', lambda: webbrowser.open(PAGE + '/releases')); small(row(2), 'Report a problem', lambda: webbrowser.open(PAGE + '/issues'))
         tell(row(2), 'Both open a page in your browser. The tracker itself never goes online.', DIM)
         if os.path.exists(ERRORS): small(row(4), 'Copy the error report', lambda: copy_text(open(ERRORS, encoding='utf-8').read()[-8000:], 'errors')); tell(row(2), 'Something went wrong before. You can paste this report in the problem you write.', DIM)

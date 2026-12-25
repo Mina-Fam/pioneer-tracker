@@ -9,7 +9,7 @@ NEAR, FAR = .25, 14                               # metres in a pixel: closest, 
 class Map:
     def __init__(self, r, keep, tr, under, saved, log):
         self.r, self.keep, self.tr, self.under, self.saved, self.log = r, keep, tr, under, saved, log
-        self.pic = self.photo = self.wait = self.path = self.me = None; self.layers, self.on, self.note, self.hot = [], False, '', None
+        self.pic = self.photo = self.wait = self.path = self.me = None; self.layers, self.on, self.hot = [], False, None
         w = self.w = tk.Toplevel(r); w.withdraw(); w.overrideredirect(True); w.title('Pioneer Tracker map'); w.columnconfigure(0, weight=1); w.rowconfigure(1, weight=1)
         self.bar = tk.Frame(w); self.bar.grid(row=0, column=0, sticky='we', padx=8, pady=(6, 4)); self.bar.columnconfigure(0, weight=1)
         self.name = tk.Label(self.bar, anchor='w'); self.name.grid(row=0, column=0, sticky='we'); self.b = {}
@@ -84,11 +84,11 @@ class Map:
                 if -s < p < w + s and -s < q < h + s: c.create_oval(p - s, q - s, p + s, q + s, fill=colour, outline='#0b0d12' if colour != '#15171d' else '#f2f2f2', width=1.5, tags='dot'); self.dots.append((p, q, s, text))
         if self.me:
             p, q = (self.me[0] - a) / k, (self.me[1] - b) / k; c.create_oval(p - 13, q - 13, p + 13, q + 13, outline='#ffffff', width=2, tags='dot'); c.create_oval(p - 7, q - 7, p + 7, q + 7, fill='#fa9549', outline='#ffffff', width=2, tags='dot'); self.dots.append((p, q, 12, self.tr('You, at the last save')))
-        if self.hot: self.point(self.hot)
+        self.point(self.hot)
 
     def point(self, e):                           # what is under the mouse
         c = self.c; c.delete('tip'); self.hot = e
-        if not e or not self.at: self.foot.config(text=self.note); return
+        if not e or not self.at: self.foot.config(text=self.tr('Drag the map to move, scroll to zoom')); return
         a, b, k = self.at; self.foot.config(text=f'{a + e.x * k:.0f}, {b + e.y * k:.0f}')
         near = min(((math.hypot(p - e.x, q - e.y), t) for p, q, s, t in getattr(self, 'dots', ()) if math.hypot(p - e.x, q - e.y) <= s + 3), default=None)
         if near:
