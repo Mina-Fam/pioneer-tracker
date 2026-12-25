@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.24
+
+- F8 now opens and closes the tracker, and F9 shows and hides it. Opening and closing can have a key each, under Customize.
+- New languages: Portuguese and Chinese (Simplified and Traditional).
+
 ## 0.1.23
 
 - New: FACTORY. Choose a part and how many a minute, and it lists the machines, raw material, power and building parts that takes, with the costs of your world.

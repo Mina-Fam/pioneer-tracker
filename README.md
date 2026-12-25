@@ -39,10 +39,10 @@ To remove it, delete the folder and `%LOCALAPPDATA%\PioneerTracker` (your settin
 ## Use
 
 - Start it before or after the game. It follows the world you are playing.
-- **F7** opens or closes it, when Steam starts it with the game (see below). **F8** shows or hides it. **Shift+F8** makes it a small strip.
+- **F8** opens or closes it, when Steam starts it with the game (see below). **F9** shows or hides it. **Shift+F9** makes it a small strip. You can choose other keys under **Customize**, also one to open and another to close.
 - While you walk around, the mouse goes straight through it. Open your inventory or a menu to click it.
 - Drag the top to move it, drag any edge to resize it. **Customize** changes colours, text size, keys, language and how see-through it is.
-- **Languages:** English, French, German, Spanish and Italian. For the other languages of the game, the names of items and buildings are translated, the rest is English. The texts are in the folder `lang`, one file for each language, corrections are welcome.
+- **Languages:** English, French, German, Spanish, Italian, Portuguese and Chinese. For the other languages of the game, the names of items and buildings are translated, the rest is English. The texts are in the folder `lang`, one file for each language, corrections are welcome.
 
 ### Open it together with the game (Steam)
 

@@ -79,6 +79,8 @@ def known(t):
 
 
 def find(t):
+    v = exact.get(t) or (known(t[:-1]) if len(t) > 9 and t[-1] in '.:' else None)      # without the dot, so it cannot end up in the middle
+    if v is not None: return v if t in exact else v + t[-1]
     v = known(t)
     if v is not None: return v
     m = re.fullmatch(r'([\W\d_]*)(.*?)((?:\s+[\d.,]+)?[\s:.!\u25b4\u25be\u25b8\u2713]*)', t, re.S)      # arrows, numbers and dots around it

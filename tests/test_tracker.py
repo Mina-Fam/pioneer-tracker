@@ -68,7 +68,14 @@ class World(unittest.TestCase):
         for i in std: T.factory({i: 7}, DRIVES, std, DRIVES['watts'])      # every part can be planned
 
     def test_keys(self):
-        self.assertEqual(T.good_keys(None), {'open': 'F7', 'hide': 'F8'}); self.assertEqual(T.good_keys({'open': 'F8'}), {'open': 'F7', 'hide': 'F8'}); self.assertEqual(T.good_keys({'open': 'F9', 'hide': 'Q'}), {'open': 'F9', 'hide': 'F8'})
+        d = {'open': 'F8', 'close': 'F8', 'hide': 'F9'}; self.assertEqual([T.good_keys(k) for k in (None, {'hide': 'F8'}, {'open': 'F9', 'hide': 'F9'}, {'open': 'Q'}, 5)], [d] * 5)
+        two = {'open': 'F8', 'close': 'F7', 'hide': 'F9'}; self.assertEqual(T.good_keys(two), two); self.assertEqual(T.good_keys({'open': 'F6', 'hide': 'F10'})['close'], 'F6')
+        self.assertEqual(Settings.read(self, {'keys': {'open': 'F7', 'hide': 'F8'}})['keys'], d)      # the standard keys of 0.1.23 make place for the new ones
+        self.assertEqual(T.new_keys(d, 'close', 'F7'), two); self.assertEqual(T.new_keys(d, 'hide', 'F8'), {'open': 'F9', 'close': 'F9', 'hide': 'F8'})
+        for a in T.KEYS:                          # whatever is picked, in any order, hide never shares a key
+            for b in T.KEYS:
+                for w in ('open', 'close', 'hide'):
+                    for v in ('open', 'close', 'hide'): k = T.new_keys(T.new_keys(d, w, a), v, b); self.assertEqual(k[v], b); self.assertEqual(T.good_keys(k), k)
 
     def test_recipes_go_back_to_normal(self):
         before = json.dumps([COSTS['recipes'], DRIVES['recipes']])

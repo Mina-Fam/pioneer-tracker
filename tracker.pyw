@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, lang, route, subprocess
 
-VERSION = '0.1.23'
+VERSION = '0.1.24'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -181,9 +181,19 @@ KEYS = {'F6': 0x75, 'F7': 0x76, 'F8': 0x77, 'F9': 0x78, 'F10': 0x79}
 
 
 def good_keys(k):
-    """The keys that were chosen: 'open' starts and closes the tracker, 'hide' shows and hides it. Never the same one twice."""
-    k = {'open': 'F7', 'hide': 'F8', **{a: b for a, b in (k.items() if isinstance(k, dict) else ()) if a in ('open', 'hide') and b in KEYS}}
-    return k if k['open'] != k['hide'] else {'open': 'F7', 'hide': 'F8'}
+    """The keys to open, close and hide with. Open and close can be the same key, hide is always another one."""
+    std = {'open': 'F8', 'close': 'F8', 'hide': 'F9'}; k = {a: b for a, b in (k.items() if isinstance(k, dict) else ()) if a in std and b in KEYS}
+    if 'open' in k: k.setdefault('close', k['open'])
+    k = {**std, **k}
+    return k if k['hide'] not in (k['open'], k['close']) else std
+
+
+def new_keys(old, which, k):
+    """The keys after one is changed. A key that was taken goes to the other in exchange."""
+    now = {**old, which: k}
+    if which == 'hide': now.update({a: old['hide'] for a in ('open', 'close') if old[a] == k})
+    elif now['hide'] == k: now['hide'] = next(x for x in [old[which], *KEYS] if x not in (now['open'], now['close']))
+    return now
 
 
 def settings(path):
@@ -206,7 +216,7 @@ def settings(path):
     t = {k: v for k, v in c.get('trip', {}).items() if (ok[k](v) if k in ok else type(v) is bool)}
     if 'want' in t: known = {l[0] for l in LOOT}; t['want'] = {k: v for k, v in t['want'].items() if k in known and v in route.STEPS[k in route.COLLECT]}
     c['motors'] = {k: v for k, v in c.get('motors', {}).items() if type(v) is int and 0 < v < 100000}
-    c['factory'] = {k: v for k, v in c.get('factory', {}).items() if type(v) in (int, float) and 0 < v < 1e6}; c['keys'] = good_keys(c.get('keys'))
+    c['factory'] = {k: v for k, v in c.get('factory', {}).items() if type(v) in (int, float) and 0 < v < 1e6}; c['keys'] = good_keys(c.get('hotkeys'))      # 'keys' was 0.1.23, with other standard keys
     c['trip'] = t; s = c.get('spot', {})
     c['spot'] = {k: v for k, v in s.items() if k == 'sort' and v in route.SORTS or k == 'by' and v in route.BASE_SORTS or k == 'kind' and (v is None or isinstance(v, str))}
     c['routes'] = good_routes(c.get('routes'))
@@ -471,19 +481,20 @@ def is_open():
 
 def watch(command):
     """Steam runs this in place of the game: start the game, then wait beside it and stop when it closes. Opens the tracker each time a world is loaded ('auto' in the settings can name the only worlds for that);
-    the tracker closes itself after. The open key (F7) opens and closes it at any time."""
+    the tracker closes itself after. The open key (F8) opens and closes it at any time."""
     import ctypes, subprocess
     from ctypes import wintypes
     if command: subprocess.Popen(command)         # the game always goes first
     k, u = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.WinDLL('user32')
     k.CreateMutexW(None, False, 'PioneerTrackerWatcher' + os.environ.get('TRACKER_TEST', ''))
     if ctypes.get_last_error() == 183: return
-    before, now, seen, gone, began, look, m = None, None, False, 0, time.time(), 0, wintypes.MSG(); stamp, key, auto, has = 0, 'F7', None, None
+    before, now, seen, gone, began, look, m = None, None, False, 0, time.time(), 0, wintypes.MSG(); stamp, key, auto, has = 0, ('F8', 'F8'), None, None
     while True:
         while u.PeekMessageW(ctypes.byref(m), None, 0, 0, 1):
             if m.message == 0x0312:
-                if is_open(): open(os.path.join(DATA, 'quit.flag'), 'w').close()
-                else:
+                if is_open():
+                    if m.wParam == 2 or key[0] == key[1]: open(os.path.join(DATA, 'quit.flag'), 'w').close()
+                elif m.wParam == 1:
                     try: now = world_open()
                     except Exception: pass
                     subprocess.Popen(ME + ['--with-world'] * bool(now))
@@ -499,15 +510,17 @@ def watch(command):
                 if gone >= 2: return
         try: fresh = os.path.getmtime(CFG)
         except OSError: fresh = 0
-        if fresh != stamp:                        # another key can be chosen under Look
+        if fresh != stamp:                        # another key can be chosen under Customize
             stamp = fresh
             try:
                 with open(CFG, encoding='utf-8') as f: c = json.load(f)
-                key, auto = good_keys(c.get('keys'))['open'], c.get('auto') if isinstance(c.get('auto'), list) else None
+                both = good_keys(c.get('hotkeys')); key, auto = (both['open'], both['close']), c.get('auto') if isinstance(c.get('auto'), list) else None
             except (OSError, ValueError, AttributeError): pass
         if has != key and not os.environ.get('TRACKER_TEST'):
-            if has: u.UnregisterHotKey(None, 1)
-            has = key if u.RegisterHotKey(None, 1, 0x4000, KEYS[key]) else None      # tries again while another program has it
+            u.UnregisterHotKey(None, 1); u.UnregisterHotKey(None, 2)
+            ok = u.RegisterHotKey(None, 1, 0x4000, KEYS[key[0]])
+            if key[0] != key[1]: ok = u.RegisterHotKey(None, 2, 0x4000, KEYS[key[1]]) and ok
+            has = key if ok else None             # tries again while another program has one of them
         time.sleep(.05)
 
 
@@ -1251,8 +1264,7 @@ def gui():
         return set()
 
     def set_key(which, k):
-        old = cfg['keys']; other = 'hide' if which == 'open' else 'open'
-        cfg['keys'] = {which: k, other: old[which] if old[other] == k else old[other]}; keys.update(hide=cfg['keys']['hide'], size='Shift+' + cfg['keys']['hide'])
+        cfg['keys'] = new_keys(cfg['keys'], which, k); keys.update(hide=cfg['keys']['hide'], size='Shift+' + cfg['keys']['hide'])
         remember()
         if st8.get('ear'): time.sleep(.15); u.PostThreadMessageW(st8['ear'], 0x8001, 0, 0)      # the helper lets go of its key first
         changed()
@@ -1270,7 +1282,7 @@ def gui():
         title('WELCOME TO PIONEER TRACKER', size=12); tell(row(), 'It shows what you still need, warns you about power, and plans factories and loot routes.')
         title('HOW IT WORKS', size=10); tell(row(), 'The numbers come from your newest save, so they change each time the game saves. Your saves are only read.')
         tell(row(4), 'Tip: let the game save every 5 minutes. You can set that in the options of the game.', DIM)
-        title('KEYS', size=10); tell(row(), f'{k["hide"]} shows or hides it.'); tell(row(), f'{k["open"]} opens or closes it, when Steam starts it with the game.'); tell(row(), 'You can change both under Customize.', DIM)
+        title('KEYS', size=10); tell(row(), f'{k["hide"]} shows or hides it.'); tell(row(), f'{k["open"]} opens or closes it, when Steam starts it with the game.' if k['open'] == k['close'] else f'{k["open"]} opens it and {k["close"]} closes it, when Steam starts it with the game.'); tell(row(), 'You can change them under Customize.', DIM)
         title('START IT WITH THE GAME', size=10); tell(row(), 'In Steam: right click Satisfactory, Properties, Launch options. Paste this there:')
         words = ' '.join(f'"{x}"' for x in ME) + ' --steam %command%'; small(row(4), 'Copied!' if st8.get('which') == 'steam' and time.time() - (st8.get('copied') or 0) < 2 else 'Copy the launch options', lambda: copy_text(words, 'steam'))
         tell(row(4), 'In the game, open a menu or your inventory to click in this window. Drag it anywhere, double click it to put it back.')
@@ -1295,7 +1307,8 @@ def gui():
         names = {'Power bar': 'POWER', 'TIERS': 'TIERS', 'MAM': 'MAM', 'DRIVES': 'DRIVES', 'ROUTES': 'ROUTE', 'POWER': 'WATT', 'FACTORY': 'PLAN', 'COUPONS': 'SINK', 'Bottom line': 'HINT'}
         title('WHAT TO SHOW'); pick(names, 3, lambda k: names[k] not in look['hide'], lambda k: relook(hide=[x for x in look['hide'] if x != names[k]] + ([] if names[k] in look['hide'] else [names[k]])))
         title('KEYS'); tell(row(), 'Show or hide'); pick(KEYS, 5, lambda k: k == cfg['keys']['hide'], lambda k: set_key('hide', k))
-        tell(row(4), 'Open or close'); pick(KEYS, 5, lambda k: k == cfg['keys']['open'], lambda k: set_key('open', k)); tell(row(2), 'Open or close works when Steam starts the tracker with the game.', DIM)
+        for w, text in (('open', 'Open'), ('close', 'Close')): tell(row(4), text); pick(KEYS, 5, lambda k, w=w: k == cfg['keys'][w], lambda k, w=w: set_key(w, k))
+        tell(row(2), 'Open or close works when Steam starts the tracker with the game.', DIM)
         title('POWER POP-UPS AND SOUNDS'); pop_switch()
         if 'POWER' in look['hide'] and not quiet: tell(row(2), 'Power warnings still pop up when something is wrong.', DIM)
         small(row(8), 'Reset the whole look', lambda: relook(theme='Night', own={}, size='Normal', panel='Medium', hide=[]))
@@ -1347,7 +1360,7 @@ def gui():
         hint_off(); st8['shown'] = False; news.grid_forget(); u.ShowWindow(hwnd, 0); u.ShowWindow(hback, 0)
 
     def remember():
-        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'keys': cfg['keys'], 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look})
+        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'hotkeys': cfg['keys'], 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look})
         except OSError: pass
 
     def changed():                                # another page or plan: new list, no announcements
@@ -1419,8 +1432,13 @@ def gui():
         if own: w.bind('<Button-1>', hint_off, add='+'); return wait_
         w.bind('<Enter>', wait_, add='+'); w.bind('<Leave>', hint_off, add='+'); w.bind('<Button-1>', hint_off, add='+')
     key = lambda text, k: text + (f'   [{keys[k]}]' if keys[k] else '')
+    def close_text():                             # with the keys, when the helper that listens to them is there
+        h = k32.OpenMutexW(0x100000, False, 'PioneerTrackerWatcher' + os.environ.get('TRACKER_TEST', '')); k = cfg['keys']
+        if not h: return 'Close it'
+        k32.CloseHandle(h); return f'Close it [{k["close"]}]. {k["open"]} opens it again.'
+
     explain(tops['Hide'], lambda: key('Minimize, the same key brings it back', 'hide')); explain(tops['+'], lambda: key('Open the full window' if st8['mini'] else 'Shrink to a small strip', 'size'))
-    explain(tops['Look'], lambda: 'Colours, text size, language, keys and what to show'); explain(tops['Quit'], lambda: 'Close it'); explain(see, lambda: 'See the game through it, on or off'); [explain(g, lambda: 'Drag to resize, double click to fit the page') for g in grips]
+    explain(tops['Look'], lambda: 'Colours, text size, language, keys and what to show'); explain(tops['Quit'], close_text); explain(see, lambda: 'See the game through it, on or off'); [explain(g, lambda: 'Drag to resize, double click to fit the page') for g in grips]
     ago = explain(head, saved, own=True)
 
     def grab(e):
