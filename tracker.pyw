@@ -2258,8 +2258,8 @@ def gui():
             f = row(3); small(f, '\u2715', lambda k=k: flick(None, k)); tell(f, k)
             small(f, '+', lambda k=k: step(k, 1), side='right', padx=(4, 0)); small(f, f'{a:,}' if a else 'All', lambda k=k: pad_(k), int(st8.get('pad') == k), side='right', padx=(4, 0)); small(f, '\u2212', lambda k=k: step(k, -1), side='right'); pad_of(k)
             i = ids_.get(k); own_ = c[i] if i else 0; now_, then_ = (max(0, math.ceil(x.get(i, 0) - own_)) for x in (short_, later_)); f = row()      # what the plan of the player asks for, next to what is there
-            tell(f, f'You have {own_:,}, ' + (f'you need {now_:,} more now' if now_ else f'{then_:,} more for later' if then_ else 'enough for now'), OK if now_ else '#8ab8ea' if then_ else DIM); good_ = min(now_ or then_, left[k])
-            if good_ and good_ != a: small(f, f'Take {good_:,}', lambda k=k, n=good_: (trip['want'].update({k: n}), changed()), side='right', padx=(4, 0))
+            have_ = f'You have {own_:,}, ' + (f'you need {now_:,} more now' if now_ else f'{then_:,} more for later' if then_ else 'enough for now'); tell(f, have_, OK if now_ else '#8ab8ea' if then_ else DIM); good_ = min(now_ or then_, left[k])
+            if good_ and good_ != a: small(row(2) if crowded(have_, f'Take {good_:,}') else f, f'Take {good_:,}', lambda k=k, n=good_: (trip['want'].update({k: n}), changed()), side='right', padx=(4, 0))
         if want and not trip['want'] and c.me:
             title('SUGGESTED FOR YOU', OR, 10); tell(row(), 'Nothing is picked, so this is what helps you most now.', DIM); f = row(3); small(f, 'Change it', lambda: (trip.update(want=dict(want)), changed())); small(f, 'Start from zero', lambda: (st8.update(zero=True), changed()))
         elif (trip['want'] or st8.get('zero')) and c.me:
