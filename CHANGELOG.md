@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.30
+
+- New languages: Arabic, Persian, Hebrew, Hindi, Thai, Latvian, Lithuanian and Esperanto. That makes 43 with English.
+- Arabic, Persian and Hebrew are shown from right to left.
+- The FIX line at the top is translated properly in every language.
+
 ## 0.1.29
 
 - FACTORY knows how much ore there really is: it shows what 1 node gives, and you choose how many nodes to use, never more than are free. Purity and nodes are read from your own world.

@@ -66,6 +66,24 @@ def tr(t):
     return memo[t]
 
 
+SIGNS = re.compile('^([\\s\u25b8\u25be\u25b4\u2713\u2610\u2611]*)(.*?[^\\s\u25b8\u25be\u25b4\u2713\u2610\u2611])([\\s\u25b8\u25be\u25b4\u2713\u2610\u2611]*)$')
+
+
+def flow(t, width=None, room=0):
+    """Text for a widget. Windows lays every line out from left to right, so in Arabic, Persian and Hebrew each line gets a hidden mark
+    that turns it around. To mark every line the text is wrapped here: width measures a piece of text, room is how wide a line may be."""
+    if now not in ('ar', 'fa', 'he') or not re.search('[\u0590-\u08ff]', t): return t
+    out = []
+    for l in t.split('\n'):
+        line = None
+        for w in l.split(' '):
+            more = w if line is None else line + ' ' + w
+            if line and line.strip() and room and width(more) > room: out.append(line); line = w
+            else: line = more
+        out.append(line)
+    return '\n'.join(re.sub(SIGNS, '\\1\u202b\\2\u202c\\3', x) for x in out)      # arrows and ticks come from another font and are drawn apart
+
+
 def known(t):
     if t in exact: return exact[t]
     if t.isupper() and len(t) > 3:
@@ -82,6 +100,7 @@ def find(t):
     v = exact.get(t) or (known(t[:-1]) if len(t) > 9 and t[-1] in '.:' else None)      # without the dot, so it cannot end up in the middle
     m = v is None and re.match('[\u2713\u25b8\u25be] +(?=.)', t)      # the tick of a lit button, the arrow of a line that opens
     if m: return m.group() + tr(t[m.end():])
+    if t[:5] == 'FIX: ': return tr('FIX') + ': ' + tr(t[5:])      # else a general sentence swallows it
     if v is not None: return v if t in exact else v + ('\u3002' if t[-1] == '.' and now[:2] in ('ja', 'zh') else t[-1])
     m = re.fullmatch(r'(\W*\d+\.\s+)?(\d[\d.,]* [^+.:]+(?: \+ \d[\d.,]* [^+.:]+)+)', t)      # 3.  2 Coal Generators + 1 Water Extractor
     if m: return (m.group(1) or '') + ' + '.join(tr(x) for x in m.group(2).split(' + '))

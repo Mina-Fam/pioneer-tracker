@@ -105,10 +105,22 @@ class Languages(unittest.TestCase):
         T.lang.use('fr')
         self.assertEqual(T.lang.tr('You need 40 MW more, see POWER.'), 'Il te manque 40 MW, voir \u00c9NERGIE.')
         self.assertEqual(T.lang.tr('\u25b8  Better keep these (9)'), '\u25b8  Mieux vaut garder (9)')
+        self.assertEqual(T.lang.tr('FIX: Fuel 9 of your 11 generators'), 'SOLUTION: Remplis 9 de tes 11 g\u00e9n\u00e9rateurs')
         self.assertEqual(T.lang.tr('Something nobody translated'), 'Something nobody translated')
 
     def test_english_is_untouched(self):
         T.lang.use('en'); self.assertEqual(T.lang.tr('Saved'), 'Saved')
+
+
+class RightToLeft(unittest.TestCase):
+    def tearDown(self): T.lang.now = 'en'
+
+    def test_every_line_gets_its_mark(self):
+        a, b, f = '\u202b', '\u202c', T.lang.flow; T.lang.now = 'he'
+        self.assertEqual(f('\u05d0\u05d1 (11)'), a + '\u05d0\u05d1 (11)' + b)
+        self.assertEqual(f('\u25b8  \u05d0 5  \u25be'), '\u25b8  ' + a + '\u05d0 5' + b + '  \u25be')       # arrows stay outside
+        self.assertEqual(f('\u05d0\u05d0\u05d0 \u05d1\u05d1 \u05d2', len, 6), f'{a}\u05d0\u05d0\u05d0 \u05d1\u05d1{b}\n{a}\u05d2{b}')
+        self.assertEqual(f('52 / 142'), '52 / 142'); T.lang.now = 'de'; self.assertEqual(f('Gr\u00f6\u00dfe'), 'Gr\u00f6\u00dfe')
 
 
 class Routes(unittest.TestCase):

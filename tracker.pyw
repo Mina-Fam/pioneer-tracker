@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, lang, route, subprocess
 
-VERSION = '0.1.29'
+VERSION = '0.1.30'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -1192,6 +1192,11 @@ def gui():
             u.SetWindowPos(hwnd, -1 if lost else 0, g[2], g[3], w, h, 0x0010 if lost else 0x0014)      # only then to the front: otherwise it would jump over the screenshot tool, and the mouse would move it
             u.SetWindowPos(hback, hwnd, g[2], g[3], w, h, 0x0210)      # right behind the text, without pulling the text along
 
+    widths = {}
+    def flow(text, font, room=0):                 # right to left languages: the text wrapped and turned around
+        if (font, 0) not in widths: widths[font, 0] = tkfont.Font(font=font).measure
+        return lang.flow(text, widths[font, 0], int(room))
+
     def Z(font):                                  # a font in the chosen text size
         return (font[0], max(6, round(font[1] * SIZES[look['size']])), *font[2:])
 
@@ -1585,10 +1590,11 @@ def gui():
 
     def translated(w):                            # the texts that are not built with make()
         plain = w.configure; w.english = w.cget('text')
+        turn = lambda t, font=None, room=None: flow(lang.tr(t), font or str(w.cget('font')), room if room is not None else int(str(w.cget('wraplength'))))
         def config(*a, **k):
-            if 'text' in k: w.english = k['text']; k['text'] = lang.tr(k['text'])
+            if 'text' in k: w.english = k['text']; k['text'] = turn(k['text'], k.get('font'), k.get('wraplength'))
             return plain(*a, **k)
-        w.config = w.configure = config; w.again = lambda: plain(text=lang.tr(w.english)); w.again()
+        w.config = w.configure = config; w.again = lambda: plain(text=turn(w.english)); w.again()
     outside = [head, news, pwl, hint, said, sloop, see, *tops.values()]; [translated(w) for w in outside]
 
     def speak(code):                              # another language, right away
@@ -1719,6 +1725,7 @@ def gui():
         kids = p.__dict__.setdefault('_kids', []); i = p._i; p._i += 1; o = {'bg': BG, **PLAIN[cls], **o}
         if 'font' in o: o['font'] = Z(o['font'])
         if 'text' in o: o['text'] = re.sub(r'(?<=\d) (?=\S)', '\u00a0', lang.tr(o['text'])) if o.pop('glue', 0) else lang.tr(o['text'])      # glue: a number stays on the line of its name
+        if 'text' in o: said_ = o['text']; o['text'] = flow(said_, o.get('font', 'TkDefaultFont'), o.get('wraplength', 0))
         if cls is tk.Button: o['activebackground'], o['activeforeground'] = o['bg'], o['fg']
         if i < len(kids) and (kids[i]._cls, kids[i]._kind) == (cls, kind):
             w = kids[i]; new = {a: b for a, b in o.items() if w._o.get(a) != b}
@@ -1730,6 +1737,7 @@ def gui():
             if cls is tk.Button: w.config(command=lambda: w._do())
             if cls is tk.Label: w.bind('<Button-1>', lambda e: w._do and w._do())
         w._do = do
+        if 'text' in o: w._said = said_
         if cls is tk.Frame: start(w)
         return w
 
@@ -1875,7 +1883,7 @@ def gui():
         w = put(make(tk.Label, where, text=text, fg=fg, font=('Segoe UI', 10, 'bold') if bold else ('Segoe UI Semibold', 10), anchor='w', justify='left', wraplength=WIDE - 22), 'pack', **{'side': 'left', 'padx': (0, 6), **pack})
         if pack.get('side') == 'right' and where._kids[0]._cls is tk.Label:      # a long name wraps, so what stands on the right always fits
             n = where._kids[0]; room = WIDE - 28 - w.winfo_reqwidth()
-            if n is not w and n.winfo_reqwidth() > room > 80: n.config(wraplength=room); n._o['wraplength'] = room
+            if n is not w and n.winfo_reqwidth() > room > 80: n._o.update(wraplength=room, text=flow(n._said, n._o['font'], room)); n.config(wraplength=room, text=n._o['text'])
 
     def step(k, way):                             # bigger or smaller amount; k None = the distance
         l = route.KM if k is None else route.STEPS[k in route.COLLECT]
@@ -2180,7 +2188,7 @@ def gui():
         for l in (('LiquidOil', 'Coal', 'Geyser', 'OreUranium'), ('OreIron', 'OreCopper', 'Stone', 'OreGold'), ('RawQuartz', 'Sulfur', 'OreBauxite', 'SAM')):
             f = row(2, 'grid'); columns(f, 4)
             for n, k in enumerate(l):
-                on = k == kind; put(make(tk.Button, f, do=lambda k=k: (spot.update(kind=k), changed()), text=nice.get(k, k), bg=SEL if on else BTN, fg=OR if on else FG, font=('Segoe UI Semibold', 10), pady=2), 'grid', column=n, sticky='we', padx=1)
+                on = k == kind; put(make(tk.Button, f, do=lambda k=k: (spot.update(kind=k), changed()), text=nice.get(k, k), bg=SEL if on else BTN, fg=OR if on else FG, font=('Segoe UI Semibold', 10), pady=2, wraplength=(WIDE - 40) // 4), 'grid', column=n, sticky='we', padx=1)
         if not c.me: title('Your position is not in this save', HOT, 10); return set()
         if base: return bases_list(c, nice)
         l = route.build_spots(c.nodes, kind, c.me, spot['sort'])[:10]; mk = 3 if 'Recipe_MinerMk3_C' in can else 2 if 'Recipe_MinerMk2_C' in can else 1; each = 60 * 2 ** (mk - 1)
