@@ -115,6 +115,15 @@ def factory(objs):
     return built, making
 
 
+# how players rate them, as the Dexerto list of February 2026 has it (it follows a Reddit ranking for 1.1): a nudge on top of the numbers. What is not here is in the middle
+PLAYERS = {x: v for v, l in {
+    .45: 'Caterium Circuit Board, Copper Alloy Ingot, Crystal Computer, Dark Matter Trap, Heavy Encased Frame, Heavy Flexible Frame, Insulated Crystal Oscillator, Oil-Based Diamonds, Pure Aluminum Ingot, Silicon Circuit Board, Sloppy Alumina',
+    .3: 'Aluminum Beam, Aluminum Rod, Automated Speed Wiring, Cast Screw, Caterium Computer, Diluted Fuel, Electrode Aluminum Scrap, Heat-Fused Frame, Iron Wire, Plastic AI Limiter, Rigor Motor, Rubber Concrete, Steel Rod, Steel Screw, Super-State Computer, Turbo Diamonds, Turbo Pressure Motor, Uranium Fuel Unit, Wet Concrete',
+    .15: 'Adhered Iron Plate, Bolted Iron Plate, Caterium Wire, Coated Cable, Coke Steel Ingot, Copper Rotor, Electric Motor, Fine Concrete, Fused Wire, Heavy Oil Residue, Infused Uranium Cell, Insulated Cable, Plastic Smart Plating, Polymer Resin, Quickwire Cable, Radio Control System, Silicon High-Speed Connector, Solid Steel Ingot, Steeled Frame, Stitched Iron Plate, Tempered Caterium Ingot, Turbo Electric Motor',
+    -.15: 'Basic Iron Ingot, Cheap Silica, Compacted Steel Ingot, Distilled Silica, Electrode Circuit Board, Encased Industrial Pipe, Fused Quartz Crystal, Instant Plutonium Cell, Iron Pipe, Molded Steel Pipe, Pink Diamonds, Plutonium Fuel Unit, Pure Caterium Ingot, Quartz Purification',
+    -.3: 'Cloudy Diamonds, Dark-Ion Fuel, Dark Matter Crystallization, Fertile Uranium, Instant Scrap, Leached Copper Ingot, Petroleum Diamonds, Pure Copper Ingot, Radio Connection Unit, Tempered Copper Ingot'}.items() for x in l.split(', ')}
+
+
 class Rater:
     def __init__(self, data):
         self.d = data; self.raw = set(data['raw']); self.std = {}; self.memo = {}; self.rated = {}
@@ -153,7 +162,7 @@ class Rater:
             i = r['out'][0][0]; a, b = self.through(k, i, (i,)), self.cost(i); s = self.d['recipes'][self.std[i][0]]
             f = lambda x, y: (x / y - 1) if y else 0
             solid = lambda rec: [q for q, _ in rec['in']]
-            return {'item': i, 'recipe': k, 'std': self.std[i][0], 'time': f(a[0], b[0]), 'power': f(a[1], b[1]), 'ore': f(a[2], b[2]),
+            return {'liked': PLAYERS.get(self.d['alts'][sid]['name'].removesuffix('s'), PLAYERS.get(self.d['alts'][sid]['name'], 0)), 'item': i, 'recipe': k, 'std': self.std[i][0], 'time': f(a[0], b[0]), 'power': f(a[1], b[1]), 'ore': f(a[2], b[2]),
                     'speed': (dict(map(tuple, r['out']))[i] / r['time']) / (dict(map(tuple, s['out']))[i] / s['time']),
                     'kinds': (len(a[3]), len(b[3])), 'parts': (len(solid(r)), len(solid(s))), 'ores': sorted(a[3])}
 
@@ -162,7 +171,7 @@ class Rater:
         g = lambda x: -math.log2(max(.05, 1 + x))        # half as much = +1, twice as much = -1
         simple = .9 * (v['kinds'][1] - v['kinds'][0]) + .6 * (v['parts'][1] - v['parts'][0])
         ore, time, power = g(v['ore']), g(v['time']), g(v['power'])
-        even = .45 * ore + .25 * time + .15 * power + .15 * simple; mine, normal = v['parts']
+        even = .4 * ore + .25 * time + .15 * power + .15 * simple + v.get('liked', 0); mine, normal = v['parts']
         one = (.5 if mine == 1 else -.5 * (mine - 1)) + .6 * (normal - mine) + .3 * (v['kinds'][1] - v['kinds'][0]) + .25 * even
         return {'Less ore': ore + .1 * time, 'Save time': time + .1 * ore, 'Less power': power + .1 * time, 'Simple': one,
                 'Balanced': even}[goal]
@@ -234,6 +243,18 @@ class Rater:
         makes = {a for k in have if k in self.d['recipes'] for a, _ in self.d['recipes'][k]['out']} | self.raw
         out += [self.d['names'].get(a, a) for a, _ in r['in'] if a not in makes and a in self.std]
         return out
+
+    def why(self, v):
+        """The best reason for a recipe in a few words, counted all the way from ore."""
+        l = sorted((v[k], w) for k, w in (('ore', 'less ore'), ('time', 'fewer machines'), ('power', 'less power'))); mine, normal = v['parts']
+        good = [f'{abs(round(100 * x))}% {w}' for x, w in l if x <= -.08][:2]; bad = [f'{round(100 * x)}% {w}' for x, w in ((v['ore'], 'more ore'), (v['time'], 'more machines'), (v['power'], 'more power')) if x >= .15][:1]
+        if mine < normal: good.append(f"{normal - mine} part{'s' * (normal - mine > 1)} fewer to bring in")
+        return (', '.join(good) or 'about the same as the normal recipe') + (', but ' + bad[0] if bad else '')
+
+    def beside(self, k, i, a_minute):
+        """What it takes to make this much of a part with one recipe: (machine, how many, MW, [(part, a minute)])."""
+        r = self.d['recipes'][k]; runs = a_minute / next(q for a, q in r['out'] if a == i); n = runs * r['time'] / 60
+        return self.d['names'].get(r['maker'], r['maker'][6:-2]), n, n * r['power'], [(self.d['names'].get(a, a), q * runs) for a, q in r['in']]
 
     def words(self, v):
         """The facts of one option in a few plain words."""

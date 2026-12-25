@@ -1202,7 +1202,7 @@ def gui():
     HOT, INK = '#e8622c', '#08080c'   # orange-red = warning, RED = out of fuel or power off
     TALL = 330                                    # tallest the list gets before it scrolls
     WIDE, SMALL = 390, 310                        # full width, mini strip width
-    costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Ranking', 'Waiting']; tabs['ROUTE'] = ['Pick', 'Stops', 'Spots']; tabs['WATT'] = ['Power']; tabs['PLAN'] = ['Factory']; tabs['MINE'] = ['Machines']; tabs['GENS'] = ['Generators']; tabs['LIST'] = ['List']; tabs['HELP'] = ['Welcome']; tabs['SINK'] = ['Sink', 'Shop']; tabs['LOOK'] = ['Look']; tabs['MAP'] = ['Map']; rater = drives.Rater(load_drives())
+    costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Waiting', 'Ranking']; tabs['ROUTE'] = ['Pick', 'Stops', 'Spots']; tabs['WATT'] = ['Power']; tabs['PLAN'] = ['Factory']; tabs['MINE'] = ['Machines']; tabs['GENS'] = ['Generators']; tabs['LIST'] = ['List']; tabs['HELP'] = ['Welcome']; tabs['SINK'] = ['Sink', 'Shop']; tabs['LOOK'] = ['Look']; tabs['MAP'] = ['Map']; rater = drives.Rater(load_drives())
     new_here = not os.path.exists(CFG); cfg = settings(CFG); cfg['keys'] = good_keys(cfg.get('keys')); MOTORS.update(cfg.get('motors', {}))
     todo = cfg.get('todo') or {}                   # the BUILD LIST: {recipe of the build gun: how many}
     adds, quiet = cfg.get('adds') or {}, bool(cfg.get('quiet'))      # what to add to the power plan; no power pop-ups and sounds
@@ -2071,7 +2071,7 @@ def gui():
         sub = put(make(tk.Frame, nav), 'pack', fill='x', pady=(4, 0)); columns(sub, across)
         for i, p in enumerate(tabs[st8['tab']]):
             fin = st8['tab'] not in ('ROUTE', 'DRIVES', 'SINK') and not groups_on(p, c, costs)[0]
-            button(sub, ({'Pick': '1. Pick loot', 'Stops': '2. My route', 'Spots': '3. Build spots', 'Waiting': f'Which to pick ({len(c.drives)})', 'Ranking': 'Recommended', 'Sink': 'SINK', 'Shop': 'SHOP'}.get(p) or (p if st8['tab'] == 'MAM' else p.split()[1])) + (' \u2713' if fin else ''), p == st8['page'], lambda p=p: go(p), i // across, i % across, False, fin)
+            button(sub, ({'Pick': '1. Pick loot', 'Stops': '2. My route', 'Spots': '3. Build spots', 'Waiting': f'Which to pick ({len(c.drives)})', 'Ranking': 'Best to find', 'Sink': 'SINK', 'Shop': 'SHOP'}.get(p) or (p if st8['tab'] == 'MAM' else p.split()[1])) + (' \u2713' if fin else ''), p == st8['page'], lambda p=p: go(p), i // across, i % across, False, fin)
         end(nav)
 
     def line(name, have, need, depth=0, path=None, key=None):
@@ -2342,16 +2342,11 @@ def gui():
             rater.plan_mine(left, dict(c), c.built, c.making, c.short)
             st8['rated'], st8['ranks'] = (st8['key'], goal), {k: rater.rank(k, goal, own) for k in rater.d['alts']}
         rank, alts = st8['ranks'], rater.d['alts']
-        def option(k, col=None, before=''):
-            p, v = rank[k]
-            if col == DIM and v:                      # the ones not to take: all in one quiet text, so the page stays quick
-                say = [', '.join(t for g, t in v['say'] if g is good) for good in (True, False)]
-                tell(row(), '\n'.join([rater.made(v), rater.words(v)] + [w[0].upper() + w[1:] for w in say if w] + (['Not usable yet: you still need ' + ', '.join(v['missing'])] if v['missing'] else [])), DIM); return
-            tell(row(1), before + (rater.made(v) + '\n' + rater.words(v) if v else 'Not a normal part, so it is not compared.'), col)
-            for good in (True, False):
-                w = [t for g, t in (v or {}).get('say', ()) if g is good]
-                if w: w = ', '.join(w); tell(row(), w[0].upper() + w[1:], '#8ab8ea' if good else '#d9b36c')
-            if v and v['missing']: tell(row(), 'Not usable yet: you still need ' + ', '.join(v['missing']), '#e39a80')
+        def side(k):                              # the normal recipe and this one next to each other, for the same amount
+            v = rank[k][1]; many = 60 / rater.d['recipes'][v['std']]['time'] * next(q for a, q in rater.d['recipes'][v['std']]['out'] if a == v['item']); f = row(3, 'grid'); columns(f, 2); num = lambda x: f'{round(x, 1):,g}'
+            for n, (word, rec, col) in enumerate((('NOW', v['std'], DIM), ('NEW', k, OK))):
+                m, q, mw, l = rater.beside(rec, v['item'], many); put(make(tk.Label, f, text=f'{word}\n' + '\n'.join(f'{num(x)} {a}' for a, x in l) + f'\n{num(q)} {m}, {num(mw)} MW', bg=BTN, fg=col, font=('Segoe UI Semibold', 9), anchor='nw', justify='left', wraplength=WIDE // 2 - 34, padx=8, pady=4), 'grid', column=n, sticky='nswe', padx=1)
+            tell(row(), f"for {num(many)} {rater.d['names'].get(v['item'], v['item'])} a minute", DIM)
         if page == 'Ranking':
             title('WHAT MATTERS TO YOU?'); f = row(3, 'grid'); columns(f, 3)
             for n, g in enumerate(wishes):
@@ -2369,7 +2364,7 @@ def gui():
                     twin = next((b for b in keys_[:n - 1] if any(k in ids_ and b in ids_ for ids_, _ in c.drives)), None)      # a drive gives only one of its choices
                     def flip_(k=k): st8['open'].symmetric_difference_update({('best', k)}); changed()
                     put(make(tk.Button, f, do=flip_, text=('\u25be  ' if on else '\u25b8  ') + f"{n}.  {alts[k]['name']}" + (f"   (or {alts[twin]['name']}, same drive)" if twin else ''), bg=SEL if on else BTN, fg=color, font=('Segoe UI Semibold', 10), pady=6, padx=8, anchor='w', justify='left', wraplength=WIDE - 34), 'grid', sticky='we')
-                    if on: option(k)
+                    if on: tell(row(1), rater.why(rank[k][1])[0].upper() + rater.why(rank[k][1])[1:] + '.'); rank[k][1]['missing'] and tell(row(), 'First unlock ' + ', '.join(rank[k][1]['missing']), '#e39a80'); side(k)
             if now: title('YOU CAN PICK THESE NOW', OK); tell(row(2), 'Waiting in your MAM, best first. Click one to see why.', DIM); ranked(now, OK)
             if find: title('GOOD ONES TO FIND'); tell(row(2), 'Not found yet: scan more hard drives. Best first.', DIM); ranked(find, FG)
             return set()
@@ -2383,20 +2378,26 @@ def gui():
             elif plain(b) > .1: later.append((-plain(b), b, ids_))
             else: no.append((used, -plain(b), ids_))
         names = lambda l: '  or  '.join(alts[k]['name'] for k in l); st8['title'] = f'Drives: pick {len(now_)}, leave {len(later) + len(no)}'
-        tell(row(3), f'Based on your machines, what they make, your storage and your power. Pick {len(now_)}, leave {len(later) + len(no)}.', DIM)
-        tell(row(), 'Leaving one is fine: it stays in your MAM, and while it waits its recipes cannot show up in new scans.', DIM)
-        def drive(say, col, best, ids_, why):          # one drive: a line to click, with both choices under it
-            key_ = ('drive', *ids_); on = key_ in st8['open']
-            def flip_(): st8['open'].symmetric_difference_update({key_}); changed()
-            f = row(3, 'grid'); columns(f, 1)
-            put(make(tk.Button, f, do=flip_, text=('\u25be  ' if on else '\u25b8  ') + names(ids_), bg=SEL if on else BTN, fg=FG, font=('Segoe UI Semibold', 10), pady=4, padx=8, anchor='w', justify='left', wraplength=WIDE - 34), 'grid', sticky='we')
-            tell(row(), say, col, True)
+        title(f'TAKE {len(now_)} NOW, LEAVE {len(later) + len(no)}', size=11); tell(row(), 'From your save: your machines, storage and power, and how players rate them. A drive you leave stays in your MAM.', DIM)
+        def drive(say, col, best, ids_, why):     # one drive: what to do, one reason, the old and the new way side by side. The rest after a click
+            key_ = ('drive', *ids_); on = key_ in st8['open']; rest = [k for k in ids_ if k != best]
+            tell(row(10), say, col, True)
+            if best and rank[best][1]:
+                v = rank[best][1]; now = sum(n for (b, k), n in c.making.items() if k in rater.d['recipes'] and rater.d['recipes'][k]['out'][0][0] == v['item'])
+                tell(row(), rater.why(v)[0].upper() + rater.why(v)[1:] + (f'. {now} of your machines make this.' if now else '.'))
+                if v['missing']: tell(row(), 'First unlock ' + ', '.join(v['missing']), '#e39a80')
+                side(best)
+            else: tell(row(), why, DIM)
+            f = row(2)
+            small(f, ('Hide the rest' if on else 'or: ' + names(rest)) if best and rest else 'Hide the rest' if on else 'Look at it', lambda: (st8['open'].symmetric_difference_update({key_}), changed()))
             if not on: return
-            for k in sorted(ids_, key=lambda k: k != best): tell(row(3), alts[k]['name'] + ('  (best of the two)' if k == best and len(ids_) > 1 else ''), OK if k == best else FG, True); option(k, DIM)
-            if why: tell(row(3), why)
-        for _, a, ids_ in sorted(now_): drive('Pick ' + alts[a]['name'], OK, a, ids_, ''); st8['next'].append((alts[a]['name'], 'pick'))
-        for _, b, ids_ in sorted(later): drive('Keep for later' + (', then ' + alts[b]['name'] if len(ids_) > 1 else ''), OR, b, ids_, 'A good recipe, but you cannot use it well yet. Leave the drive unpicked until then.')
-        for used, _, ids_ in sorted(no): drive("Don't pick" + (', leave it' if used else ', rescan it'), '#e39a80', None, ids_, 'Neither helps much. ' + ('You already used the rescan of this drive.' if used else 'You can rescan each drive once in the MAM.'))
+            for k in rest: tell(row(3), alts[k]['name'], FG, True); rank[k][1] and (tell(row(), rater.why(rank[k][1])[0].upper() + rater.why(rank[k][1])[1:] + '.', DIM), side(k))
+        for _, a, ids_ in sorted(now_): drive('TAKE ' + alts[a]['name'].upper(), OK, a, ids_, ''); st8['next'].append((alts[a]['name'], 'pick'))
+        if later and unfold(('drives', 'later'), f'Good, but not yet ({len(later)})', OR):
+          tell(row(2), 'You cannot use these well yet. Leave them in the MAM until then.', DIM)
+          for _, b, ids_ in sorted(later): drive('LATER: ' + alts[b]['name'].upper(), OR, b, ids_, 'A good recipe, but you cannot use it well yet. Leave the drive unpicked until then.')
+        if no and unfold(('drives', 'no'), f'Not worth it ({len(no)})', '#e39a80'):
+          for used, _, ids_ in sorted(no): drive(('LEAVE: ' if used else 'RESCAN: ') + names(ids_).upper(), '#e39a80', None, ids_, 'Neither helps much. ' + ('You already used the rescan of this drive.' if used else 'You can rescan each drive once in the MAM.'))
         st8['next'] = st8['next'][:3]
         return set()
 
