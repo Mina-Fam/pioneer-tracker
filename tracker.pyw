@@ -4,9 +4,9 @@ Fan-made, not made or endorsed by Coffee Stain Studios. License: GPL-3.0, see LI
 import calendar, glob, json, math, os, platform, re, struct, sys, threading, time, traceback, webbrowser, zlib
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import drives, route, subprocess
+import drives, lang, route, subprocess
 
-VERSION = '0.1.22'
+VERSION = '0.1.23'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -22,7 +22,7 @@ CFG = os.path.join(DATA, 'window.json')
 ERRORS = os.path.join(os.path.dirname(CFG), 'errors.txt')
 MAGIC = b'\xc1\x83\x2a\x9e'
 FUEL_WARN = 5      # warn when this many minutes of generator fuel are left
-MOTOR_GOAL = 0     # Motors to collect on the side during Phase 2
+MOTORS = {}        # {world: Motors to collect on the side until Phase 2 is done}, from 'motors' in the settings
 
 
 _names = {}
@@ -177,6 +177,15 @@ def good_routes(t):
     return {'done': [x for x in l('done') if isinstance(x, dict) and all(k in x for k in ('when', 'stops', 'skipped', 'loot'))], 'half': [x for x in l('half') if good_route(x)]}
 
 
+KEYS = {'F6': 0x75, 'F7': 0x76, 'F8': 0x77, 'F9': 0x78, 'F10': 0x79}
+
+
+def good_keys(k):
+    """The keys that were chosen: 'open' starts and closes the tracker, 'hide' shows and hides it. Never the same one twice."""
+    k = {'open': 'F7', 'hide': 'F8', **{a: b for a, b in (k.items() if isinstance(k, dict) else ()) if a in ('open', 'hide') and b in KEYS}}
+    return k if k['open'] != k['hide'] else {'open': 'F7', 'hide': 'F8'}
+
+
 def settings(path):
     """The saved settings, less everything that cannot be right. A file that cannot be read is kept as window.broken.json."""
     try:
@@ -187,7 +196,7 @@ def settings(path):
         try: os.replace(path, path[:-5] + '.broken.json')
         except OSError: pass
         return {}
-    kinds = {'page': str, 'double': bool, 'mini': bool, 'glass': bool, 'picks': dict, 'trip': dict, 'goal': str, 'spot': dict, 'place': list, 'wide': int, 'tall': int, 'high': int, 'look': dict, 'routes': dict, 'worlds': dict, 'adds': dict, 'quiet': bool}
+    kinds = {'page': str, 'double': bool, 'mini': bool, 'glass': bool, 'picks': dict, 'trip': dict, 'goal': str, 'spot': dict, 'place': list, 'wide': int, 'tall': int, 'high': int, 'look': dict, 'routes': dict, 'worlds': dict, 'adds': dict, 'quiet': bool, 'motors': dict, 'factory': dict, 'keys': dict, 'auto': list, 'lang': str}
     c = {k: v for k, v in c.items() if k not in kinds or type(v) is kinds[k]}
     p = c.get('place', [0, 0])
     if len(p) not in (2, 3) or any(type(v) not in (int, float) for v in p[:2]) or type((p + [None])[2]) not in (int, float, type(None)): c.pop('place')
@@ -196,11 +205,18 @@ def settings(path):
     ok = {'want': lambda v: isinstance(v, dict), 'km': lambda v: v in route.KM, 'foes': lambda v: v in (0, 1, 2, 3), 'space': lambda v: v in ('now', 'empty', 'off'), 'route': good_route}
     t = {k: v for k, v in c.get('trip', {}).items() if (ok[k](v) if k in ok else type(v) is bool)}
     if 'want' in t: known = {l[0] for l in LOOT}; t['want'] = {k: v for k, v in t['want'].items() if k in known and v in route.STEPS[k in route.COLLECT]}
+    c['motors'] = {k: v for k, v in c.get('motors', {}).items() if type(v) is int and 0 < v < 100000}
+    c['factory'] = {k: v for k, v in c.get('factory', {}).items() if type(v) in (int, float) and 0 < v < 1e6}; c['keys'] = good_keys(c.get('keys'))
     c['trip'] = t; s = c.get('spot', {})
     c['spot'] = {k: v for k, v in s.items() if k == 'sort' and v in route.SORTS or k == 'by' and v in route.BASE_SORTS or k == 'kind' and (v is None or isinstance(v, str))}
     c['routes'] = good_routes(c.get('routes'))
     c['worlds'] = {k: {'route': v['route'] if good_route(v.get('route')) else None, 'routes': good_routes(v.get('routes'))} for k, v in c.get('worlds', {}).items() if isinstance(v, dict)}
     return c
+
+
+def rule(s, name):
+    """True when a setting like No Power is on in this world. A switch that is on is written as 0x10 behind its name."""
+    return any(m.group(1) == b'\x10' for m in re.finditer(re.escape(name) + rb'\0\x0d\0\0\0BoolProperty\0.{8}(.)', s, re.S))
 
 
 def world_costs(s):
@@ -226,8 +242,9 @@ def scale(costs, data, by):
     """Give the recipes the amounts of this world. True if that changed something."""
     if costs.get('by', 1) == by: return False
     if 'plain' not in costs: costs['plain'], data['plain'] = costs['recipes'], data['recipes']
-    costs['recipes'] = {i: [n, [[a, times(q, by)] for a, q in parts]] for i, (n, parts) in costs['plain'].items()}
-    data['recipes'] = {k: {**r, 'in': [[a, times(q, by)] for a, q in r['in']]} for k, r in data['plain'].items()}; costs['by'] = by
+    wet = set(costs.get('fluid', ())); much = lambda a, q: q * by if a in wet else times(q, by)      # the game counts fluids in litres: no rounding to whole ones
+    costs['recipes'] = {i: [n, [[a, much(a, q)] for a, q in parts]] for i, (n, parts) in costs['plain'].items()}
+    data['recipes'] = {k: {**r, 'in': [[a, much(a, q)] for a, q in r['in']]} for k, r in data['plain'].items()}; costs['by'] = by
     return True
 
 
@@ -285,7 +302,9 @@ def read(path):
     t = s.find(b'mTargetGamePhase\0')
     phase = re.search(rb'Phase_(\d)', s[t:t + 300]) if t >= 0 else None
     c.phase = int(phase.group(1)) if phase else None
-    try: pw = power(s)
+    c.motors = MOTORS.get(session(path), 0)
+    c.free, c.unplugged, c.gift = rule(s, b'NoBuildCost') or rule(s, b'mCheatNoCost'), rule(s, b'mCheatNoPower'), rule(s, b'mNoUnlockCost')      # buildings cost nothing, machines need no power, milestones and research cost nothing
+    try: pw = ('ok', 'NO POWER NEEDED in this world', None) if c.unplugged else power(s)
     except Exception: pw = ('unknown', 'POWER: could not read it')
     c.watt = pw[3] if len(pw) > 3 else {}; c.fix = power_fix(c, pw[3]) if len(pw) > 3 and pw[3]['over'] else []; c.trip = pw[0] == 'off'; c.dry = len(pw) > 3 and any(x in (20, 30) for x in pw[3]['dry']); c.short = bool(len(pw) > 3 and pw[3]['over'])
     return c, int(phase.group(1)) if phase else None, pw
@@ -352,7 +371,7 @@ def plan(c, costs, recipes=None, picks={}, double=False):
         for k, _ in recipes[i][1] if i in recipes and i not in raw else ():
             if k not in seen: visit(k)
         order.append(i)
-    for i, q in [(i, times(q, getattr(c, 'space', 1))) for i, _, q in PHASE2] + ([('Motor', MOTOR_GOAL)] if MOTOR_GOAL else []):
+    for i, q in [(i, times(q, getattr(c, 'space', 1))) for i, _, q in PHASE2] + ([('Motor', c.motors)] if getattr(c, 'motors', 0) else []):
         need[i] += q
         if i not in seen: visit(i)
     first = {i for i, _, _ in PHASE2}; up = lambda v: math.ceil(round(v, 6))
@@ -441,25 +460,55 @@ def _world():
     return name.group(1).decode('utf-8', 'replace').strip() or None if when >= started - 5 and name else None
 
 
+def is_open():
+    """True while a tracker runs."""
+    import ctypes
+    k = ctypes.WinDLL('kernel32'); k.OpenMutexW.restype = ctypes.c_void_p; k.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k.OpenMutexW(0x100000, False, 'PioneerTracker' + os.environ.get('TRACKER_TEST', ''))
+    if h: k.CloseHandle(h)
+    return bool(h)
+
+
 def watch(command):
-    """Steam runs this in place of the game: start the game, then wait beside it and stop when it closes. Opens the tracker each time a world is loaded; the tracker closes itself after."""
+    """Steam runs this in place of the game: start the game, then wait beside it and stop when it closes. Opens the tracker each time a world is loaded ('auto' in the settings can name the only worlds for that);
+    the tracker closes itself after. The open key (F7) opens and closes it at any time."""
     import ctypes, subprocess
+    from ctypes import wintypes
     if command: subprocess.Popen(command)         # the game always goes first
-    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    k, u = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.WinDLL('user32')
     k.CreateMutexW(None, False, 'PioneerTrackerWatcher' + os.environ.get('TRACKER_TEST', ''))
     if ctypes.get_last_error() == 183: return
-    before, seen, gone, began = None, False, 0, time.time()
+    before, now, seen, gone, began, look, m = None, None, False, 0, time.time(), 0, wintypes.MSG(); stamp, key, auto, has = 0, 'F7', None, None
     while True:
-        try: now = world_open()
-        except Exception: now = before
-        if now and now != before:
-            subprocess.Popen(ME + ['--with-world'])
-        before = now
-        if game_started(): seen, gone = True, 0
-        elif seen or time.time() - began > 180:
-            gone += 1
-            if gone >= 2: return
-        time.sleep(5)
+        while u.PeekMessageW(ctypes.byref(m), None, 0, 0, 1):
+            if m.message == 0x0312:
+                if is_open(): open(os.path.join(DATA, 'quit.flag'), 'w').close()
+                else:
+                    try: now = world_open()
+                    except Exception: pass
+                    subprocess.Popen(ME + ['--with-world'] * bool(now))
+        if time.time() > look:
+            look = time.time() + 5
+            try: now = world_open()
+            except Exception: now = before
+            if now and now != before and (auto is None or now in auto): subprocess.Popen(ME + ['--with-world'])
+            before = now
+            if game_started(): seen, gone = True, 0
+            elif seen or time.time() - began > 180:
+                gone += 1
+                if gone >= 2: return
+        try: fresh = os.path.getmtime(CFG)
+        except OSError: fresh = 0
+        if fresh != stamp:                        # another key can be chosen under Look
+            stamp = fresh
+            try:
+                with open(CFG, encoding='utf-8') as f: c = json.load(f)
+                key, auto = good_keys(c.get('keys'))['open'], c.get('auto') if isinstance(c.get('auto'), list) else None
+            except (OSError, ValueError, AttributeError): pass
+        if has != key and not os.environ.get('TRACKER_TEST'):
+            if has: u.UnregisterHotKey(None, 1)
+            has = key if u.RegisterHotKey(None, 1, 0x4000, KEYS[key]) else None      # tries again while another program has it
+        time.sleep(.05)
 
 
 def play(kind):
@@ -579,9 +628,9 @@ def groups_on(page, c, costs):
     todo, done = [], []
     for m in costs['pages'].get(page, []):
         if m['id'] in c.own: done.append(m['name'])
-        else: put = c.put.get(m['id'], Counter()); todo.append((m['name'], [(i, c[i] + put[i], q) for i, q in m['cost']]))      # what is already in the HUB counts
+        else: put = c.put.get(m['id'], Counter()); todo.append((m['name'], [(i, c[i] + put[i], q) for i, q in ([] if getattr(c, 'gift', False) else m['cost'])]))      # what is already in the HUB counts
     # closest to finished first, then the cheapest
-    return sorted(todo, key=lambda g: (-sum(h >= q for _, h, q in g[1]) / len(g[1]), sum(q for _, _, q in g[1]))), done
+    return sorted(todo, key=lambda g: (-sum(h >= q for _, h, q in g[1]) / max(1, len(g[1])), sum(q for _, _, q in g[1]))), done
 
 
 def broken_down(rows, c, costs, recipes, raw):
@@ -642,7 +691,7 @@ def still_needed(c, costs, recipes, what='next'):
     """{item: how many are needed in all}, down to the simple parts. now = the phase, the open tiers and the MAM research that is open.
     next = the whole MAM and the tiers that open next too. later = the next phase on top of that."""
     now = what == 'now'
-    phase = min(5, c.phase or 1); add = Counter()
+    phase = min(5, c.phase or 1); add = Counter({'Motor': getattr(c, 'motors', 0)} if phase <= 2 else {})
     for page in ['Phase %d' % phase] + (['Phase %d' % (phase + 1)] if what == 'later' and phase < 5 else []) + [p for p in costs['pages'] if not p.startswith('Tier') or TIER_NEEDS.get(int(p[5:]), 0) < phase]:
         shut = {m['name'] for m in costs['pages'][page] if not can_research(m['id'], c)} if now and page in costs['pages'] and not page.startswith('Tier') else ()
         for name, rows in groups_on(page, c, costs)[0]:
@@ -710,7 +759,7 @@ def waiting(k, recipe, building, inside, info, by=1):
 def power(s):
     """(state, text, minutes of fuel, facts). States: ok, risk (could overload), low, empty, off, unknown.
     The megawatts are worked out per power network, the way the game does it: speed ^ 1.3219 and Somersloop boost squared."""
-    d = {n: x for n, _, x in objects(s)}; info = POWER_INFO or POWER_INFO.update(load_drives()) or POWER_INFO; nets = []; _, parts, energy = world_costs(s)
+    d = {n: x for n, _, x in objects(s)}; info = POWER_INFO or POWER_INFO.update(load_drives()) or POWER_INFO; nets = []; nofuel = rule(s, b'mCheatNoFuel'); _, parts, energy = world_costs(s)
 
     def num(x, key, default):
         i = x.find(b'\0' + key + b'\0'); j = x.find(b'\x04\0\0\0\0', i) if i >= 0 else -1
@@ -724,7 +773,7 @@ def power(s):
                 net['gens'] += 1; on = b'\0mIsProducing\0' in y; net['on'] += on; mj = num(y, b'mCurrentFuelAmount', 0); inv = d.get(b + b'.FuelInventory', b'')
                 mw = GEN_MW.get(k[6:], info['makes_power'].get(k, 0)) * speed
                 for m in re.finditer(rb'Desc_(\w+)_C\0', inv): mj += (amount_after(inv, m.end(), b'NumItems') or 0) * info['energy'].get(m.group(1).decode(), 0)
-                full = mj > 0 or on; net['empty'] += not full; net['fuel'] += full
+                full = mj > 0 or on or nofuel; net['empty'] += not full; net['fuel'] += full
                 if not full: net['dry'].append(mw)
                 if full: net['made'] += num(pi, b'mDynamicProductionCapacity', 0) or mw
                 if mw and mj > 0: net['mins'].append(mj / mw / 60)
@@ -739,7 +788,7 @@ def power(s):
     tied = {b for n, x in d.items() if b'.FGPowerCircuit_' in n for b in re.findall(rb'(Persistent_Level:PersistentLevel\.Build_\w+?_C_\d+)\.', x)}; loose = []      # generators without any power line
     for n in d:
         k = re.search(rb'\.(Build_Generator\w+?)_C_\d+$', n)
-        if k and n not in tied: k = k.group(1).decode(); loose.append((GEN_MW.get(k[6:], info['makes_power'].get(k, 0)) * num(d[n], b'mPendingPotential', 1), b'Desc_' not in d.get(n + b'.FuelInventory', b'')))
+        if k and n not in tied: k = k.group(1).decode(); loose.append((GEN_MW.get(k[6:], info['makes_power'].get(k, 0)) * num(d[n], b'mPendingPotential', 1), not nofuel and b'Desc_' not in d.get(n + b'.FuelInventory', b'')))
     if not nets: return 'unknown', 'POWER: no generator connected'
     trip = [n for n in nets if n['fuel'] and not n['on'] and n['most'] + len(n['idle']) > 0]
     n = max(trip or nets, key=lambda n: (n['made'], n['most'])); made, most, now = round(n['made']), round(n['most']), round(n['now'])
@@ -787,6 +836,35 @@ def now_first(c, way):
     return 3, sum(n / (n + max(0, c[i])) * (.5 if i in made else 1) for i, n in miss.items()), self_run
 
 
+def factory(want, data, std, watts, energy=1, picks={}):
+    """Everything it takes to make these parts all the time. want: {item: amount a minute}. Gives (machines [(item, a minute, recipe, building, how many)], {raw material: a minute}, {also made: a minute}, {from somewhere else: a minute}, MW).
+    A part that needs itself on the way (like plastic made from rubber made from plastic) is not followed in a circle but listed as from somewhere else."""
+    R = data['recipes']; raw = set(data['raw']); state, order, need, ore, extra, other, out, mw = {}, [], Counter(), Counter(), Counter(), Counter(), [], 0
+    def how(i): return None if i in raw else picks[i] if picks.get(i) in R else std.get(i, (None,))[0]
+    circle = set()
+    def visit(i):
+        state[i] = 1; k = how(i)
+        for a, _ in R[k]['in'] if k else ():
+            if state.get(a) == 1: circle.add((i, a))
+            elif a not in state: visit(a)
+        state[i] = 2; order.append(i)
+    for i in want:
+        if i not in state: visit(i)
+    need.update(want)
+    for i in reversed(order):
+        q, k = need[i], how(i)
+        if q <= 0: continue
+        if not k: (ore if i in raw else other)[i] += q; continue
+        r = R[k]; made = next((n for a, n in r['out'] if a == i), 0)
+        if not made: other[i] += q; continue
+        runs = q / made; n = runs * r['time'] / 60; out.append((i, q, k, r['maker'], n)); full = int(n + 1e-6); rest = max(0, n - full)
+        mw += watts.get(r['maker'][:-2], r['power']) * energy * (full + (rest ** 1.321929 if rest > 1e-6 else 0))
+        for a, x in r['in']: (other if (i, a) in circle else need)[a] += x * runs
+        for a, x in r['out']:
+            if a != i: extra[a] += x * runs
+    return out, ore, extra, other, mw
+
+
 def adding(c, adds):
     """[(building, how many, with Somersloops, MW)] for what the player wants to add. Somersloops in every slot make it twice as fast for four times the power."""
     return [(k, n, bool(two and POWER_INFO['slots'].get(k)), n * POWER_INFO['watts'][k] * c.energy * (4 if two and POWER_INFO['slots'].get(k) else 1)) for k, (n, two) in adds.items() if k in POWER_INFO['watts']]
@@ -804,7 +882,7 @@ def power_fix(c, facts):
         x = good[0] if good else max(l, key=lambda x: x['size']); c.spots[kind] = x['pos']
         return f" {'Closest' if good else 'No single place has enough. Biggest'} {what}: {x['pos'][0]:.0f}, {x['pos'][1]:.0f} ({route.where(me, x['pos'])})."
 
-    def add(kind, text, why, cost): out.append((kind, text, why, {k: n - c[k] for k, n in cost.items() if n > c[k]}))
+    def add(kind, text, why, cost): out.append((kind, text, why, {} if getattr(c, 'free', False) else {k: n - c[k] for k, n in cost.items() if n > c[k]}))
     def many(cost, n): return Counter({k: v * n for k, v in cost.items()})
     dry, loose = facts['dry'], facts['loose']; more = sum(dry) + sum(mw for mw, _ in loose)
     if more:                                      # generators that stand there but do nothing: those come first
@@ -878,7 +956,7 @@ def gui():
     """Hidden window. Pops up (without taking focus from the game) when power drops or something finishes."""
     import ctypes
     from ctypes import wintypes
-    import tkinter as tk
+    import tkinter as tk, tkinter.font as tkfont
     u = ctypes.WinDLL('user32'); k32 = ctypes.WinDLL('kernel32', use_last_error=True)
     for fn in (u.GetParent, u.GetWindowLongPtrW, u.SetWindowLongPtrW, u.GetForegroundWindow, u.MonitorFromWindow, u.MonitorFromPoint): fn.restype = ctypes.c_ssize_t
     u.GetParent.argtypes = [wintypes.HWND]
@@ -895,6 +973,8 @@ def gui():
     if ctypes.get_last_error() == 183:            # already running: ask that one to show itself
         if '--with-world' not in sys.argv: open(flag, 'w').close()
         return
+    bye = os.path.join(os.path.dirname(flag), 'quit.flag')      # the key that opened it asks it to close
+    if os.path.exists(bye): os.remove(bye)
 
     # colours: Catppuccin Mocha (catppuccin.com), with a darker background and whiter text. BG is not drawn when see-through is on: there you see the panel, a second window behind this one that is lightly dark all over
     BG, FG, DIM, OR, OK, RED = '#11111c', '#eceef4', '#a9afc0', '#e8a66c', '#93c79a', '#b3261e'
@@ -904,8 +984,8 @@ def gui():
     HOT, INK = '#e8622c', '#08080c'   # orange-red = warning, RED = out of fuel or power off
     TALL = 330                                    # tallest the list gets before it scrolls
     WIDE, SMALL = 390, 310                        # full width, mini strip width
-    costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Ranking', 'Waiting']; tabs['ROUTE'] = ['Pick', 'Stops', 'Spots']; tabs['WATT'] = ['Power']; tabs['SINK'] = ['Sink', 'Shop']; tabs['LOOK'] = ['Look']; rater = drives.Rater(load_drives())
-    cfg = settings(CFG)
+    costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Ranking', 'Waiting']; tabs['ROUTE'] = ['Pick', 'Stops', 'Spots']; tabs['WATT'] = ['Power']; tabs['PLAN'] = ['Factory']; tabs['HELP'] = ['Welcome']; tabs['SINK'] = ['Sink', 'Shop']; tabs['LOOK'] = ['Look']; rater = drives.Rater(load_drives())
+    new_here = not os.path.exists(CFG); cfg = settings(CFG); cfg['keys'] = good_keys(cfg.get('keys')); MOTORS.update(cfg.get('motors', {}))
     adds, quiet = cfg.get('adds') or {}, bool(cfg.get('quiet'))      # what to add to the power plan; no power pop-ups and sounds
     trip_was = cfg.get('trip') or {}
     HIGH = cfg.get('high')                         # how tall the whole window was dragged, None = as tall as the page needs
@@ -923,6 +1003,11 @@ def gui():
            'shown': False, 'until': 0, 'hot': False, 'flip': False, 'seen': False, 'gone': 0,
            'fuel': None, 'last': None, 'warned': False, 'alert': False, 'mini': cfg.get('mini', False), 'next': [], 'title': None, 'calc': None, 'ready': None, 'plan': None, 'rated': None, 'ranks': None, 'proc': None, 'made': None, 'frost': None, 'clear': None, 'menu': False, 'picked': False, 'power': '', 'more': False, 'pin': None, 'live': False, 'floor': None, 'fix': False, 'resume': bool(trip_was.get('route') and not trip_was['route'].get('ended')), 'armed': False, 'copy': None, 'data': None, 'at': None, 'top': 60,
            'page': cfg.get('page') if any(cfg.get('page') in v for v in tabs.values()) else 'Phase 2', 'open': set()}
+    if new_here:                                  # opened for the first time: say hello, in the language of Windows
+        ui = {0x0c: 'fr', 0x07: 'de', 0x0a: 'es-ES', 0x10: 'it', 0x16: 'pt-BR', 0x13: 'nl', 0x15: 'pl', 0x19: 'ru', 0x11: 'ja', 0x12: 'ko', 0x1f: 'tr', 0x22: 'uk', 0x05: 'cs'}.get(ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff)
+        cfg['lang'] = ui if ui in lang.full() else 'en'; st8.update(tab='HELP', page='Welcome', picked=True)
+    lang.use(cfg.get('lang', 'en'), docs_path(), DATA)
+    making = dict(cfg.get('factory') or {})        # {item: how many a minute} on the FACTORY page
     picks = dict(cfg.get('picks') or {})           # {item: special recipe to count with}; not in it = the normal one
     spot = {'kind': None, 'sort': 'Best', **(cfg.get('spot') or {})}
     trip = {'want': {}, 'km': 3, 'back': True, 'nogas': True, 'norad': False, 'foes': 3, 'space': 'now', 'pods': True, 'route': None, **(cfg.get('trip') or {})}
@@ -966,13 +1051,26 @@ def gui():
 
     def under(x, y): return screen(u.MonitorFromPoint(wintypes.POINT(int(x), int(y)), 0))      # None if there is no screen there
 
+    def game_window():
+        h = u.GetForegroundWindow(); name = ctypes.create_unicode_buffer(40); u.GetClassNameW(wintypes.HWND(h), name, 40); return h if name.value == 'UnrealWindow' else 0
+
+    def game_corner():                            # the inside corner of the game when it is in front, also when it plays in a window
+        h = game_window(); p = wintypes.POINT(0, 0)
+        return (p.x, p.y) if h and u.ClientToScreen(wintypes.HWND(h), ctypes.byref(p)) and under(p.x + 40, p.y + 15) else None
+
+    def on_top():                                 # in Fullscreen the game can put itself in front of everything: go back in front of it
+        h = game_window()
+        if h and u.GetWindowLongPtrW(h, -20) & 8:
+            for w_ in (hback, hwnd): u.SetWindowPos(w_, -1, 0, 0, 0, 0, 0x13)
+
     def place():                                  # where you dragged it, or else the top right corner of the screen in use
         spot = cfg.get('place')
         if spot and under(spot[0] + 40, spot[1] + 15): st8['left'], st8['top'] = spot[:2]; st8['pin'] = (spot + [None])[2]; return      # that screen may be unplugged
         front = u.GetForegroundWindow()
         if front == hwnd: return
-        s = screen(u.MonitorFromWindow(front, 1))      # 1 = main screen if nothing is in front
-        if s: st8['left'], st8['top'] = s.left, s.top
+        s = screen(u.MonitorFromWindow(front, 1)); g = game_corner()      # 1 = main screen if nothing is in front
+        if g: st8['left'], st8['top'] = g
+        elif s: st8['left'], st8['top'] = s.left, s.top
 
     def eyes():                                   # (is the game in front, does it hold the mouse). Satisfactory draws its own cursor in menus, so the cursor of Windows says nothing;
         name = ctypes.create_unicode_buffer(40); u.GetClassNameW(wintypes.HWND(u.GetForegroundWindow()), name, 40)
@@ -995,6 +1093,9 @@ def gui():
         try:
             game, held = r.eyes(); want = game and held
             if want or st8['ghost']: ghost(want)
+            x, y = r.winfo_pointerxy(); x -= head.winfo_rootx(); y -= head.winfo_rooty(); on = st8['shown'] and not want and -14 <= x < head.winfo_width() and -10 <= y < head.winfo_height() + 4
+            if on != st8.get('hovers'):                 # see-through lets the mouse fall past everything but the letters, so look where it is
+                st8['hovers'] = on; ago() if on else hint_off() if tip.words is saved else None
         finally: r.after(50, mouse)
 
     def fit():                                    # stay in the corner whatever the size
@@ -1058,6 +1159,9 @@ def gui():
 
     def power_page(c):                            # what there is, what the player wants to add, and the best ways to get the power for it
         facts = getattr(c, 'watt', None) or {}; I = POWER_INFO or POWER_INFO.update(load_drives()) or POWER_INFO; can = unlocked(c); made, total = facts.get('made', 0), facts.get('total', 0); st8['title'] = 'Power plan'
+        if getattr(c, 'unplugged', False):
+            title('THIS WORLD NEEDS NO POWER', OK, 11); tell(row(), 'No Power is switched on in its settings, so every machine runs without generators.'); st8['next'] = [('No power needed', '')]
+            title('POWER POP-UPS AND SOUNDS', size=10); pop_switch(); return set()
         sleep = round(sum(facts.get('dry', ())) + sum(mw for mw, _ in facts.get('loose', ()))); name = lambda k: 'Train' if k == 'Train' else I['names'].get(k + '_C') or k[6:]
         title('YOUR POWER', size=10); tell(row(), f'You make {made:,} MW now' + (f', {made + sleep:,} if every generator runs.' if sleep else '.')); tell(row(), f'All your machines together need up to {total:,} MW.')
         title('WHAT DO YOU WANT TO ADD?', size=10); l = [k for k in ADDS if k in I['watts']]; open_ = [k for k in l if I['unlock'].get(k) in can]; shut = [k for k in l if k not in open_]
@@ -1089,15 +1193,92 @@ def gui():
             if at: copy_one(f, at, 'power' + kind)
             tell(f, f'{i + 1}.  {text}', OK if not miss else FG, True, **({} if not at else {})); tell(row(), why, DIM)
             if miss: tell(row(), 'Still to make: ' + ', '.join(f'{math.ceil(n):,} {costs["names"].get(k, k)}' for k, n in miss.items()), LEFT)
-            elif kind not in ('use', 'slow'): tell(row(), 'You have all the parts.', OK)
+            elif kind not in ('use', 'slow'): tell(row(), 'Building is free in this world.' if getattr(c, 'free', False) else 'You have all the parts.', OK)
             if not i and short and len(ways) > 1: tell(row(4), 'And then one of these:', OR)
         later = next((t for k, t in (('Build_GeneratorCoal', 'Coal Power (Tier 3)'), ('Build_GeneratorFuel', 'Fuel Generators (Tier 5 or 6)'), ('Build_GeneratorNuclear', 'Nuclear Power (Tier 8)')) if I['unlock'].get(k) not in can), None)
         if later: tell(row(6), f'Later: {later}.', '#8ab8ea')
         title('POWER POP-UPS AND SOUNDS', size=10); pop_switch()
         return set()
 
+    def factory_page(c):                          # what to build to make parts at a steady pace
+        D = rater.d; I = POWER_INFO or POWER_INFO.update(load_drives()) or POWER_INFO; can = unlocked(c); st8['title'] = 'Factory plan'; nm = lambda i: costs['names'].get(i) or D['names'].get(i, i); wet = set(costs.get('fluid', ()))
+        mine = {i: x[0] for i, l in st8['choices'].items() for x in l if x[0] and x[0] == picks.get(i)}; how = lambda i: mine.get(i) or rater.std[i][0]
+        def ready(i): r = D['recipes'][how(i)]; return how(i) in can and D['builds'].get(r['maker'], '?') in can
+        num = lambda x: f'{round(x, 1):,g}' if x < 1000 else f'{round(x):,}'; l = [i for i in rater.std if i not in wet and not i.endswith('Ingot')]; ids = {v: k for k, v in costs['names'].items() if k.startswith('SpaceElevatorPart')}
+        first = [ids[t] for t, _ in PHASES[c.phase]] if c.phase in PHASES else []; near = list(first)
+        for i in near:                            # the parts of this phase, and what goes in them
+            if len(near) < 12: near += [a for a, _ in D['recipes'][how(i)]['in'] if a in l and a not in near]
+        everything = st8.get('allparts') or not near; show_ = sorted((i for i in l if ready(i)), key=nm) if everything else near[:12]; show_ += [i for i in making if i not in show_]
+        title('WHAT DO YOU WANT TO MAKE?', size=10); f = row(2, 'grid'); columns(f, 3)
+        def one(i): r = D['recipes'][how(i)]; return round(60 / r['time'] * next(n for a, n in r['out'] if a == i), 2)
+        def flip_(i): making.pop(i) if i in making else making.update({i: max(1, round(one(i)))}); changed()
+        for n, i in enumerate(show_):
+            put(make(tk.Button, f, do=lambda i=i: flip_(i), text=nm(i), bg=SEL if i in making else BTN, fg=OR if i in making else FG if ready(i) else '#8ab8ea', font=('Segoe UI Semibold', 9), pady=3, wraplength=(WIDE - 40) // 3), 'grid', row=n // 3, column=n % 3, sticky='nswe', padx=1, pady=1)
+        f = row(4)
+        if near: small(f, 'Only this phase' if everything else 'Everything I can make', lambda: (st8.update(allparts=not everything), changed()))
+        if making: small(f, 'Clear', lambda: (making.clear(), changed()))
+        if any(not ready(i) for i in show_): tell(row(4), 'Blue is not unlocked yet.', '#8ab8ea')
+        if not making: st8['next'] = [('Pick a part to plan', '')]; return set()
+        def count(i, n): making.pop(i) if making[i] + n <= 0 else making.update({i: min(99999, making[i] + n)}); changed()
+        for i, q in list(making.items()):
+            f = row(6); [small(f, t, lambda i=i, v=v: count(i, v), side='right', padx=(4, 0)) for t, v in (('+10', 10), ('+', 1), ('\u2212', -1), ('\u221210', -10))]; tell(f, nm(i), FG if ready(i) else '#8ab8ea', True); tell(row(), f'{num(q)} a minute', LEFT)
+        rows, ore, extra, other, mw = factory(making, D, rater.std, I['watts'], c.energy, mine); build_, runs = Counter(), getattr(c, 'making', {}); title('MACHINES', size=10)
+        for i, q, k, b, n in rows:
+            m = math.ceil(n - 1e-6); there = min(m, runs.get((b, k), 0)); build_[b[:-2]] += m - there; mw -= min(there, n) * I['watts'].get(b[:-2], 0) * c.energy; last = n - int(n + 1e-6); f = row(4); tell(f, f'{m} x {I["names"].get(b) or b[6:-2]}', FG if k in can else '#8ab8ea', True)
+            tell(row(), f'{num(q)} {nm(i)} a minute' + (f', the last one at {max(1, round(last * 100))}%' if last > 1e-6 else ''), DIM)
+            if there: tell(row(), 'You have all of them.' if there == m else f'You have {there} of these {m}.', OK if there == m else LEFT)
+        mk = 3 if 'Recipe_MinerMk3_C' in can else 2 if 'Recipe_MinerMk2_C' in can else 1; title('RAW MATERIAL', size=10)
+        for i, q in ore.most_common():
+            b, each, what = ('Build_WaterPump', 120, 'Water Extractor') if i == 'Water' else ('Build_OilPump', 120, 'Oil Extractor') if i == 'LiquidOil' else (None, 0, '') if i in wet else (f'Build_MinerMk{mk}', 60 * 2 ** (mk - 1), f'Miner Mk.{mk}')
+            f = row(4); tell(f, f'{num(q)} {nm(i)} a minute', FG, True)
+            if b: m = math.ceil(q / each - 1e-6); build_[b] += m; mw += m * I['watts'].get(b, 0) * c.energy; tell(row(), f'{m} x {what}' + ('' if i == 'Water' else ' on a normal node' if m == 1 else ' on normal nodes'), DIM)
+            else: tell(row(), 'From a resource well', DIM)
+        for i, q in other.items(): tell(row(4), f'{num(q)} {nm(i)} a minute from somewhere else', HOT)
+        for i, q in extra.items(): tell(row(4), f'Also makes {num(q)} {nm(i)} a minute: use it or the machines stop.', OR)
+        facts = getattr(c, 'watt', None) or {}; free = facts.get('made', 0) - facts.get('total', 0); st8['next'] = [('Machines for this', f'{sum(build_.values()):,}')]
+        if not getattr(c, 'unplugged', False):
+            mw = max(0, mw); title(f'POWER: {math.ceil(mw):,} MW', size=10); tell(row(), f'You have {max(0, free):,} MW left now' + (', that is enough.' if free >= mw else f'. You need {math.ceil(mw - max(0, free)):,} MW more, see POWER.'), OK if free >= mw else HOT)
+            plan_ = {b: [n, False] for b, n in build_.items() if n and b in ADDS and n < 1000}
+            if plan_: small(row(4), 'Plan the power for this', lambda: (adds.clear(), adds.update(plan_), go(tab='WATT')))
+        title('PARTS TO BUILD IT', size=10)
+        if getattr(c, 'free', False): tell(row(), 'Building is free in this world.', OK); return set()
+        if not sum(build_.values()): tell(row(), 'Everything is built.', OK); return set()
+        cost = Counter()
+        for b, m in build_.items():
+            for a, x in I['kit'].get(b, {}).items(): cost[a] += x * m
+        for a, x in sorted(cost.items(), key=lambda x: c[x[0]] / x[1]): line(nm(a), c[a], math.ceil(x), key=('factory', a))
+        tell(row(4), 'Belts, pipes and power lines are not counted.', DIM)
+        return set()
+
+    def set_key(which, k):
+        old = cfg['keys']; other = 'hide' if which == 'open' else 'open'
+        cfg['keys'] = {which: k, other: old[which] if old[other] == k else old[other]}; keys.update(hide=cfg['keys']['hide'], size='Shift+' + cfg['keys']['hide'])
+        remember()
+        if st8.get('ear'): time.sleep(.15); u.PostThreadMessageW(st8['ear'], 0x8001, 0, 0)      # the helper lets go of its key first
+        changed()
+
+    def languages():                              # with everything translated, then the ones where only the names are known
+        def buttons(l):
+            f = row(2, 'grid'); columns(f, 3)
+            for i, k in enumerate(l): on = k == lang.now; put(make(tk.Button, f, do=lambda k=k: speak(k), text=('\u2713 ' if on else '') + lang.NAMES[k], bg=SEL if on else BTN, fg=OR if on else DIM, font=('Segoe UI Semibold', 9), pady=4), 'grid', row=i // 3, column=i % 3, sticky='we', padx=1, pady=1)
+        done = [k for k in lang.full() if k in lang.NAMES]; rest = [k for k in lang.NAMES if k not in done]; title('LANGUAGE'); buttons(done)
+        if rest and docs_path():
+            if unfold(('look', 'lang'), f'Only item names ({len(rest)})', DIM): buttons(rest)
+
+    def welcome_page():
+        st8['title'] = 'Welcome'; k = cfg['keys']; f = row(4)
+        title('WELCOME TO PIONEER TRACKER', size=12); tell(row(), 'It shows what you still need, warns you about power, and plans factories and loot routes.')
+        title('HOW IT WORKS', size=10); tell(row(), 'The numbers come from your newest save, so they change each time the game saves. Your saves are only read.')
+        tell(row(4), 'Tip: let the game save every 5 minutes. You can set that in the options of the game.', DIM)
+        title('KEYS', size=10); tell(row(), f'{k["hide"]} shows or hides it.'); tell(row(), f'{k["open"]} opens or closes it, when Steam starts it with the game.'); tell(row(), 'You can change both under Customize.', DIM)
+        title('START IT WITH THE GAME', size=10); tell(row(), 'In Steam: right click Satisfactory, Properties, Launch options. Paste this there:')
+        words = ' '.join(f'"{x}"' for x in ME) + ' --steam %command%'; small(row(4), 'Copied!' if st8.get('which') == 'steam' and time.time() - (st8.get('copied') or 0) < 2 else 'Copy the launch options', lambda: copy_text(words, 'steam'))
+        tell(row(4), 'In the game, open a menu or your inventory to click in this window. Drag it anywhere, double click it to put it back.')
+        languages(); small(row(10), 'START', lambda: (st8.update(menu=False), go(tab='PHASES')), 'main')
+        return set()
+
     def look_page():
-        st8['title'] = 'Look'; wide = lambda n: (lambda f: (columns(f, n), f)[1])(row(2, 'grid'))
+        st8['title'] = 'Customize'; wide = lambda n: (lambda f: (columns(f, n), f)[1])(row(2, 'grid'))
         def pick(l, n, on, do, colours=None):
             f = wide(n)
             for i, k in enumerate(l):
@@ -1111,12 +1292,14 @@ def gui():
         if look['own']: small(row(4), 'Back to the theme colours', lambda: relook(own={}))
         title('PANEL WHEN SEE-THROUGH IS ON'); pick(PANEL, 4, lambda k: k == look['panel'], lambda k: relook(panel=k))
         title('TEXT SIZE'); pick(SIZES, 4, lambda k: k == look['size'], lambda k: relook(size=k))
-        names = {'Power bar': 'POWER', 'TIERS': 'TIERS', 'MAM': 'MAM', 'DRIVES': 'DRIVES', 'ROUTES': 'ROUTE', 'POWER': 'WATT', 'COUPONS': 'SINK', 'Bottom line': 'HINT'}
+        names = {'Power bar': 'POWER', 'TIERS': 'TIERS', 'MAM': 'MAM', 'DRIVES': 'DRIVES', 'ROUTES': 'ROUTE', 'POWER': 'WATT', 'FACTORY': 'PLAN', 'COUPONS': 'SINK', 'Bottom line': 'HINT'}
         title('WHAT TO SHOW'); pick(names, 3, lambda k: names[k] not in look['hide'], lambda k: relook(hide=[x for x in look['hide'] if x != names[k]] + ([] if names[k] in look['hide'] else [names[k]])))
+        title('KEYS'); tell(row(), 'Show or hide'); pick(KEYS, 5, lambda k: k == cfg['keys']['hide'], lambda k: set_key('hide', k))
+        tell(row(4), 'Open or close'); pick(KEYS, 5, lambda k: k == cfg['keys']['open'], lambda k: set_key('open', k)); tell(row(2), 'Open or close works when Steam starts the tracker with the game.', DIM)
         title('POWER POP-UPS AND SOUNDS'); pop_switch()
         if 'POWER' in look['hide'] and not quiet: tell(row(2), 'Power warnings still pop up when something is wrong.', DIM)
         small(row(8), 'Reset the whole look', lambda: relook(theme='Night', own={}, size='Normal', panel='Medium', hide=[]))
-        title('ABOUT'); tell(row(), f'Version {VERSION}'); f = row(4); small(f, 'Look for a new version', lambda: webbrowser.open(PAGE + '/releases')); small(f, 'Report a problem', lambda: webbrowser.open(PAGE + '/issues'))
+        languages(); title('ABOUT'); small(row(), 'Show the welcome page', lambda: go(tab='HELP')); tell(row(), f'Version {VERSION}'); f = row(4); small(f, 'Look for a new version', lambda: webbrowser.open(PAGE + '/releases')); small(f, 'Report a problem', lambda: webbrowser.open(PAGE + '/issues'))
         tell(row(2), 'Both open a page in your browser. The tracker itself never goes online.', DIM)
         if os.path.exists(ERRORS): small(row(4), 'Copy the error report', lambda: copy_text(open(ERRORS, encoding='utf-8').read()[-8000:], 'errors')); tell(row(2), 'Something went wrong before. You can paste this report in the problem you write.', DIM)
         return set()
@@ -1164,7 +1347,7 @@ def gui():
         hint_off(); st8['shown'] = False; news.grid_forget(); u.ShowWindow(hwnd, 0); u.ShowWindow(hback, 0)
 
     def remember():
-        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'adds': adds, 'quiet': quiet, 'look': look})
+        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'keys': cfg['keys'], 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look})
         except OSError: pass
 
     def changed():                                # another page or plan: new list, no announcements
@@ -1185,9 +1368,9 @@ def gui():
     def flip(e=None):                             # small strip <-> full window
         st8['mini'] = not st8['mini']; changed()
 
-    tops, keys = {}, {'hide': 'F8', 'size': 'Shift+F8'}
-    for i, (t, cmd) in enumerate((('Look', lambda: (st8.update(mini=False), go(tab='LOOK' if st8['tab'] != 'LOOK' else cfg.get('build') or 'PHASES'))), ('+', flip), ('Hide', hide), ('Quit', quit_))):
-        tops[t] = tk.Button(bar, text=t, command=cmd, cursor='hand2', bg=BTN, fg=DIM, activebackground=SEL, activeforeground=FG, relief='flat', bd=0, font=('Segoe UI Semibold', 9), padx=6, pady=2); tops[t].grid(row=0, column=2 + i, padx=(6, 0))
+    tops, keys = {}, {'hide': cfg['keys']['hide'], 'size': 'Shift+' + cfg['keys']['hide']}
+    for i, (t, cmd) in enumerate((('Look', lambda: (st8.update(mini=False), go(tab='LOOK' if st8['tab'] != 'LOOK' else cfg.get('build') or 'PHASES'))), ('Hide', hide), ('+', flip), ('Quit', quit_))):
+        tops[t] = tk.Button(bar, text={'Hide': '\u2013', 'Quit': '\u2715', 'Look': 'Customize'}.get(t, t), command=cmd, cursor='hand2', bg=BTN, fg=DIM, activebackground=SEL, activeforeground=FG, relief='flat', bd=0, font=('Segoe UI Semibold', 9), padx=6, pady=2); tops[t].grid(row=0, column=2 + i, padx=(6, 0))
     r.bind_all('<MouseWheel>', lambda e: box.yview_scroll(-60 if e.delta > 0 else 60, 'units') if body.winfo_reqheight() > box.winfo_height() else None)
     slide = tk.Frame(box, bg='#4a4f63', cursor='hand2')                 # the scroll bar: shows where you are, can be dragged
     def moved(a, b):
@@ -1202,7 +1385,18 @@ def gui():
     grips = [tk.Label(r, text=t, bg=BTN, fg=DIM, font=('Segoe UI', 8), cursor=k, padx=1, pady=0) for t, k in (('\u25e3', 'size_ne_sw'), ('\u25e2', 'size_nw_se'))]      # drag one to resize, there is one on each side
     drag = {}
     tip = tk.Toplevel(r, bg='#4a4f63'); tip.withdraw(); tip.overrideredirect(True); tip.attributes('-topmost', True)      # the small label when the mouse rests on a button
-    said = tk.Label(tip, bg=BTN, fg=FG, font=('Segoe UI Semibold', 9), padx=8, pady=3, justify='left'); said.pack(padx=1, pady=1); tip.wait = None
+    said = tk.Label(tip, bg=BTN, fg=FG, font=('Segoe UI Semibold', 9), padx=8, pady=3, justify='left'); said.pack(padx=1, pady=1); tip.wait = tip.words = None
+
+    def translated(w):                            # the texts that are not built with make()
+        plain = w.configure; w.english = w.cget('text')
+        def config(*a, **k):
+            if 'text' in k: w.english = k['text']; k['text'] = lang.tr(k['text'])
+            return plain(*a, **k)
+        w.config = w.configure = config; w.again = lambda: plain(text=lang.tr(w.english)); w.again()
+    outside = [head, news, pwl, hint, said, sloop, see, *tops.values()]; [translated(w) for w in outside]
+
+    def speak(code):                              # another language, right away
+        lang.use(code, docs_path(), DATA); [w.again() for w in outside]; changed()
 
     def hint_off(e=None):
         if tip.wait: r.after_cancel(tip.wait); tip.wait = None
@@ -1213,7 +1407,7 @@ def gui():
         m = int((time.time() - st8['time']) // 60)
         return 'Saved ' + ('just now' if m < 1 else f'{m} min ago' if m < 60 else f'{m // 60} h {m % 60} min ago') + time.strftime(', at %H:%M', time.localtime(st8['time']))
 
-    def explain(w, words):                        # words: text, or something that gives the text of this moment
+    def explain(w, words, own=False):             # words: something that gives the text of this moment. own: no waiting for the mouse, gives back what shows it
         def on():
             tip.wait = None; tip.words = words; said.config(text=words()); tip.update_idletasks(); tw, th = tip.winfo_reqwidth(), tip.winfo_reqheight()
             x, y = w.winfo_rootx(), w.winfo_rooty() + w.winfo_height() + 4; s = under(x + 5, y - 10)
@@ -1221,12 +1415,13 @@ def gui():
             tip.geometry(f'+{x}+{y}'); h = u.GetParent(tip.winfo_id()) or tip.winfo_id()
             u.SetWindowLongPtrW(h, -20, u.GetWindowLongPtrW(h, -20) | 0x08000000 | 0xA0)      # never takes focus or clicks
             tip.deiconify(); u.SetWindowLongPtrW(h, -8, hwnd); u.SetWindowPos(h, -1, 0, 0, 0, 0, 0x13)      # belongs to the tracker, so it stays in front of it until the mouse leaves
-        def wait_(e): hint_off(); tip.wait = r.after(350, on)
+        def wait_(e=None): hint_off(); tip.words = words; tip.wait = r.after(100 if own else 350, on)
+        if own: w.bind('<Button-1>', hint_off, add='+'); return wait_
         w.bind('<Enter>', wait_, add='+'); w.bind('<Leave>', hint_off, add='+'); w.bind('<Button-1>', hint_off, add='+')
     key = lambda text, k: text + (f'   [{keys[k]}]' if keys[k] else '')
-    explain(tops['Hide'], lambda: key('Hide or show', 'hide')); explain(tops['+'], lambda: key('Open the full window' if st8['mini'] else 'Shrink to a small strip', 'size'))
-    explain(tops['Look'], lambda: 'Colours, text size and what to show'); explain(tops['Quit'], lambda: 'Close it until the world loads again'); explain(see, lambda: 'See the game through it, on or off'); [explain(g, lambda: 'Drag to resize, double click to fit the page') for g in grips]
-    explain(head, saved)
+    explain(tops['Hide'], lambda: key('Minimize, the same key brings it back', 'hide')); explain(tops['+'], lambda: key('Open the full window' if st8['mini'] else 'Shrink to a small strip', 'size'))
+    explain(tops['Look'], lambda: 'Colours, text size, language, keys and what to show'); explain(tops['Quit'], lambda: 'Close it'); explain(see, lambda: 'See the game through it, on or off'); [explain(g, lambda: 'Drag to resize, double click to fit the page') for g in grips]
+    ago = explain(head, saved, own=True)
 
     def grab(e):
         drag.clear(); drag.update(x=e.x_root, y=e.y_root, left=st8['left'], top=st8['top'], wide=WIDE, high=st8['at'][1], on=False)
@@ -1246,7 +1441,9 @@ def gui():
         if any(side_of(e)): return own_height(e)  # on an edge: as tall as the page needs
         cfg['place'] = None; drag.clear(); s = under(e.x_root, e.y_root)
         st8['pin'] = None
-        if s: st8['left'], st8['top'] = s.left, s.top
+        g = game_corner()
+        if g and s and s.left <= g[0] < s.right: st8['left'], st8['top'] = g
+        elif s: st8['left'], st8['top'] = s.left, s.top
         fit(); remember()
 
     def size(e):
@@ -1320,6 +1517,7 @@ def gui():
     def make(cls, p, kind='', do=None, **o):      # the next widget in p: the one from last time if it fits, changed only where needed
         kids = p.__dict__.setdefault('_kids', []); i = p._i; p._i += 1; o = {'bg': BG, **PLAIN[cls], **o}
         if 'font' in o: o['font'] = Z(o['font'])
+        if 'text' in o: o['text'] = lang.tr(o['text'])
         if cls is tk.Button: o['activebackground'], o['activeforeground'] = o['bg'], o['fg']
         if i < len(kids) and (kids[i]._cls, kids[i]._kind) == (cls, kind):
             w = kids[i]; new = {a: b for a, b in o.items() if w._o.get(a) != b}
@@ -1360,7 +1558,7 @@ def gui():
         if not on: return
         for i, (kind, text, why, miss) in enumerate(l):
             say(('BEST FOR YOU:  ' if not i else 'And then:  ' if i == 1 and l[0][0] == 'use' and 'short' in l[0][2] else 'Or:  ') + text, OK if not i else FG, True)
-            say(why + ('  Still to make: ' + ', '.join(f'{num(n)} {costs["names"].get(k, k)}' for k, n in miss.items()) + '.' if miss else '  You have all the parts.' if kind not in ('slow', 'use') else ''), DIM, pady=(0, 3))
+            say(why + ('  Still to make: ' + ', '.join(f'{num(n)} {costs["names"].get(k, k)}' for k, n in miss.items()) + '.' if miss else ('  Building is free in this world.' if getattr(c, 'free', False) else '  You have all the parts.') if kind not in ('slow', 'use') else ''), DIM, pady=(0, 3))
         where = next((k for f, k in (('fuel', 'LiquidOil'), ('coal', 'Coal')) if any(x[0] == f for x in l)), None)
         if where and 'ROUTE' not in look['hide']: put(make(tk.Button, nav, do=lambda: (spot.update(kind=where), st8.update(tab='ROUTE'), go('Spots')), text='BEST PLACE TO BUILD IT', bg=BTN, fg=OR, font=('Segoe UI Semibold', 10), pady=2), 'pack', fill='x', pady=(2, 4))
         say(('Then pull the lever at a generator or power pole to switch the power back on.' if c.trip else 'Counted for all machines running at the same time.') + '  First what you can do now, with what you have. More under POWER.', DIM, pady=(0, 5))
@@ -1370,20 +1568,20 @@ def gui():
         if c.fix: fix_box(c)
         made, used = biofuel(c, costs, rater.d) if c.dry else (0, [])      # burners without fuel: what is in store for them
         if made: put(make(tk.Label, nav, text=f'You can make {made:,} Solid Biofuel from what you have: ' + ', '.join(f'{n:,} {costs["names"].get(i, i)}' for n, i in used) + '.', fg=OR, font=('Segoe UI Semibold', 9), justify='left', anchor='w', wraplength=WIDE - 24), 'pack', fill='x', pady=(0, 5))
-        n_top = [x for x in ('DRIVES', 'ROUTE', 'WATT', 'SINK') if x not in look['hide']]; top = put(make(tk.Frame, nav), 'pack', fill='x'); columns(top, 1)
+        n_top = [x for x in ('DRIVES', 'ROUTE', 'WATT', 'PLAN', 'SINK') if x not in look['hide']]; top = put(make(tk.Frame, nav), 'pack', fill='x'); columns(top, 1)
         def button(where, text, on, cmd, row, col, big, done=False):
             bg, fg = (SEL, OR) if on else (BTN, OK if done else DIM)
             put(make(tk.Button, where, do=cmd, text=text, bg=bg, fg=fg, font=('Segoe UI', 11 if big else 10, 'bold'), pady=4 if big else 2), 'grid', row=row, column=col, sticky='we', padx=1, pady=1)
         building = st8['tab'] in ('PHASES', 'TIERS', 'MAM')
         if building: cfg['build'] = st8['tab']
         def menu_(): st8['menu'] = not st8['menu']; changed()
-        name = {'ROUTE': 'ROUTES', 'WATT': 'POWER', 'DRIVES': 'DRIVES', 'SINK': 'COUPONS', 'LOOK': 'LOOK'}.get(st8['tab'], 'BUILDING')
+        name = {'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'DRIVES': 'DRIVES', 'SINK': 'COUPONS', 'LOOK': 'CUSTOMIZE', 'HELP': 'WELCOME'}.get(st8['tab'], 'BUILDING')
         button(top, ('SECTION' if st8['menu'] or not st8['picked'] else name) + ('  \u25b4' if st8['menu'] else '  \u25be'), True, menu_, 0, 0, True)
         if st8['menu']:                           # dropped down: the choices, it closes when one is picked
             first = cfg.get('build') if cfg.get('build') and cfg.get('build') not in look['hide'] else 'PHASES'
-            for i, (text, t) in enumerate([('BUILDING', first)] + [({'ROUTE': 'ROUTES', 'WATT': 'POWER', 'SINK': 'COUPONS'}.get(t, t), t) for t in n_top]):
+            for i, (text, t) in enumerate([('BUILDING', first)] + [({'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'SINK': 'COUPONS'}.get(t, t), t) for t in n_top]):
                 put(make(tk.Button, top, do=lambda t=t: go(tab=t), text=text, bg=BTN, fg=OR if text == name and st8['picked'] else FG, font=('Segoe UI Semibold', 10), pady=3), 'grid', row=i + 1, column=0, sticky='we', padx=(18, 1), pady=1)
-        if st8['tab'] in ('LOOK', 'WATT') or not st8['picked']: return end(nav)
+        if st8['tab'] in ('LOOK', 'WATT', 'PLAN', 'HELP') or not st8['picked']: return end(nav)
         if building:
             l = [t for t in ('PHASES', 'TIERS', 'MAM') if t not in look['hide']]; mid = put(make(tk.Frame, nav), 'pack', fill='x', pady=(4, 0)); columns(mid, len(l))
             for i, t in enumerate(l): button(mid, t, t == st8['tab'], lambda t=t: go(tab=t), 0, i, False)
@@ -1401,7 +1599,7 @@ def gui():
         num = lambda v: f'{math.ceil(v):,}'
         mark = '' if not path else ('\u25be ' if path in st8['open'] else '\u25b8 ')
         do = path and (lambda: (st8['open'].symmetric_difference_update({path}), r.after_idle(changed))); hand = 'hand2' if path else ''; semi = 'Segoe UI Semibold'
-        for i, o in enumerate((dict(text='      ' * depth + mark + name, fg=col, font=(semi, size), anchor='w', justify='left', wraplength=int(WIDE - 185 * SIZES[look['size']]), cursor=hand, do=do),
+        for i, o in enumerate((dict(text='      ' * depth + mark + name, fg=col, font=(semi, size), anchor='w', justify='left', wraplength=int(WIDE - (185 if lang.now == 'en' else 265) * SIZES[look['size']]), cursor=hand, do=do),
                                dict(text=f'{num(have)} / {num(need)}', fg=FG, font=(semi, size), cursor=hand, do=do),
                                dict(text='done' if not rest else num(rest) + ' left', fg=LEFT if rest else col, font=('Segoe UI', size, 'bold'), cursor=hand, do=do),
                                dict(text=f'{d:+,}' if d else '', fg=OK if d > 0 else DIM, width=5, font=(semi, 9)))):
@@ -1435,7 +1633,7 @@ def gui():
 
     def layout():
         mini = st8['mini']; w = SMALL if mini else WIDE
-        tops['+'].config(text='Open' if mini else 'Shrink')
+        tops['+'].config(text='\u2610' if mini else '\u2750')
         tops['Look'].grid_remove() if mini else tops['Look'].grid()
         news.config(wraplength=w - 16, font=Z(('Segoe UI', 9 if mini else 10, 'bold'))); pwl.config(wraplength=w - 10, font=Z(('Segoe UI Semibold', 8 if mini else 9)), pady=1 if mini else 2)
         r.columnconfigure(0, minsize=w); [g.place_forget() if mini else g.place(relx=x, rely=1, anchor=a) for g, x, a in zip(grips, (0, 1), ('sw', 'se'))]
@@ -1563,7 +1761,7 @@ def gui():
                 f = row(2, 'grid'); columns(f, 2)
                 for j, k in enumerate(l[i:i + 2]):
                     on = k in trip['want']; bg, fg = (SEL, OR) if on else (BTN, DIM)
-                    put(make(tk.Button, f, do=lambda k=k: flick(None, k), text=f'{k}  {left[k]:,}', bg=bg, fg=fg, font=('Segoe UI Semibold', 9), pady=3), 'grid', column=j, sticky='we', padx=1)
+                    put(make(tk.Button, f, do=lambda k=k: flick(None, k), text=f'{k}  {left[k]:,}', bg=bg, fg=fg, font=('Segoe UI Semibold', 9), pady=3, wraplength=WIDE // 2 - 16), 'grid', column=j, sticky='we', padx=1)
         return set()
 
     def unfold(key_, text, fg=None):                # a line to click that opens what is under it. Returns if it is open
@@ -1907,7 +2105,7 @@ def gui():
 
     def sloop_button():
         c = st8['data'][0]
-        tell(row(6), 'Somersloops to double it: 1 in a Smelter or Constructor, 2 in an Assembler or Foundry, 4 in a Manufacturer. Uses 4x the power: Assembler 15 to 60 MW, Foundry 16 to 64, Constructor 4 to 16.' + (f" You have {c['WAT1']}." if c['WAT1'] else ''), DIM)
+        tell(row(6), 'Somersloops to double it: 1 in a Smelter or Constructor, 2 in an Assembler or Foundry, 4 in a Manufacturer. Uses 4x the power: ' + ', '.join(f'{n} {w * c.energy:g} to {w * c.energy * 4:g}{u}' for n, w, u in (('Assembler', 15, ' MW'), ('Foundry', 16, ''), ('Constructor', 4, ''))) + '.' + (f" You have {c['WAT1']}." if c['WAT1'] else ''), DIM)
         on = dbl.get(); bg, fg = (SEL, OK) if on else (BTN, FG)
         sloop.config(text='\u2611  SOMERSLOOP PLAN: ON' if on else '\u2610  SOMERSLOOP PLAN: OFF (click)', bg=bg, fg=fg, activebackground=bg, activeforeground=fg)
         sloop.grid(row=5, column=0, sticky='we', pady=(10, 4))
@@ -1922,6 +2120,8 @@ def gui():
         if st8['resume'] and trip['route'] and route_left(c): sloop.grid_remove(); return finish(half_done(c), 'Later keeps it under ROUTES, My route')
         if st8['tab'] == 'ROUTE': sloop.grid_remove(); return finish(pick_page(c) if page == 'Pick' else spots_page(c) if page == 'Spots' else stops_page(c), 'Straight line distances, from where you were at the last save')
         if st8['tab'] == 'WATT': sloop.grid_remove(); return finish(power_page(c), 'Counted for everything running at the same time')
+        if st8['tab'] == 'HELP': sloop.grid_remove(); return finish(welcome_page(), 'You find this page again under Customize')
+        if st8['tab'] == 'PLAN': sloop.grid_remove(); return finish(factory_page(c), 'With the recipes you chose under BUILDING, and the costs of this world')
         if st8['tab'] == 'LOOK': sloop.grid_remove(); return finish(look_page(), 'Changes are saved right away')
         if st8['tab'] == 'DRIVES': sloop.grid_remove(); return finish(drives_page(c, page), 'Compared with the normal recipe, all the way from ore')
         if st8['tab'] == 'SINK': sloop.grid_remove(); return finish(sink_page(c) if page == 'Sink' else shop_page(c), 'Prices and points come from the game files')
@@ -2030,7 +2230,7 @@ def gui():
             news.config(text='\n'.join(msg), bg=GOOD if not alarm else RED if pw[0] in ('off', 'empty') else HOT)
             if msg in (['POWER ALMOST FULL'], ['POWER IS OFF'], ['BREAKER TRIPPED: TOO MUCH POWER USED'], ['YOUR POWER CAN OVERLOAD'], ['A GENERATOR IS OUT OF FUEL']): news.grid_forget()      # the power bar right below already says so
             else: news.grid(row=1, column=0, sticky='we', pady=(6, 0))
-            if st8['alert'] and pw[0] in ('ok', 'risk'): news.config(text='REFUEL YOUR GENERATORS\n' + news.cget('text'), bg=HOT)
+            if st8['alert'] and pw[0] in ('ok', 'risk'): news.config(text='REFUEL YOUR GENERATORS\n' + news.english, bg=HOT)
             mine = st8['shown'] and not st8['until']      # already open because you opened it: then only the message goes away again
             st8['said'] = time.time() + 25 if mine and not st8['alert'] else None
             show(None if mine or not quiet and pw[0] in ('off', 'empty') or st8['alert'] else 25)
@@ -2053,6 +2253,7 @@ def gui():
 
     def tick():
         try:
+            if os.path.exists(bye): os.remove(bye); r.after(1, quit_); return
             if st8['flip']:
                 st8['flip'] = False; flip(); st8['shown'] or show()
             if st8['hot'] or os.path.exists(flag):
@@ -2068,7 +2269,7 @@ def gui():
                 st8['told'] = st8['made'] if isinstance(st8['made'], tuple) else None; draw(*st8['data'])
             calm_down(); fuel_check()
             if st8['shown']:
-                fit()
+                fit(); on_top()
                 if glass.get() and not st8['live']: adapt()
             for w in (news, pwl): w.config(fg={RED: '#ffffff', HOT: '#ffffff', GOOD: '#b5dcb9'}.get(w.cget('bg'), INK))
             if st8['shown'] and st8['until'] and time.time() > st8['until']: hide()
@@ -2082,7 +2283,8 @@ def gui():
                 if key != st8['key'] and time.time() - st.st_mtime > (1 if st8['armed'] else 3):
                     st8['busy'] = True; threading.Thread(target=work, args=(p, key), daemon=True).start()
             if st8['time']:
-                head.config(text='Saved')         # hover it to see how long ago
+                m = int((time.time() - st8['time']) // 60); ago_ = '' if m < 5 else f'{m} min' if m < 60 else f'{m // 60} h' if m < 2880 else f'{m // 1440} days'; long = lang.tr(f'Saved {ago_} ago')      # hover it for the exact time
+                head.config(text='Saved' if not ago_ else long if tkfont.Font(font=head.cget('font')).measure(long) < head.winfo_width() - 4 else ago_ + ' old')
                 if tip.winfo_viewable() and tip.words is saved: said.config(text=saved())
         finally: r.after(400, tick)
 
@@ -2101,13 +2303,16 @@ def gui():
 
     def hotkey():
         if os.environ.get('TRACKER_TEST'): return      # tests must not take the key away from the real one
-        if u.RegisterHotKey(None, 1, 0x4000, 0x77): keys['hide'] = 'F8'
-        elif u.RegisterHotKey(None, 1, 0x4003, 0x50): keys['hide'] = 'Ctrl+Alt+P'      # another program has F8
-        else: keys['hide'] = ''
-        keys['size'] = 'Shift+F8' if u.RegisterHotKey(None, 2, 0x4004, 0x77) else ''
-        m = wintypes.MSG()
+        def take():
+            u.UnregisterHotKey(None, 1); u.UnregisterHotKey(None, 2); k = cfg['keys']['hide']
+            if u.RegisterHotKey(None, 1, 0x4000, KEYS[k]): keys['hide'] = k
+            elif u.RegisterHotKey(None, 1, 0x4003, 0x50): keys['hide'] = 'Ctrl+Alt+P'      # another program has it
+            else: keys['hide'] = ''
+            keys['size'] = 'Shift+' + k if u.RegisterHotKey(None, 2, 0x4004, KEYS[k]) else ''
+        st8['ear'] = k32.GetCurrentThreadId(); take(); m = wintypes.MSG()
         while u.GetMessageW(ctypes.byref(m), None, 0, 0) > 0:
             if m.message == 0x0312: st8['hot' if m.wParam == 1 else 'flip'] = True
+            elif m.message == 0x8001: take()
 
     hwnd = hback = 0; back.attributes('-topmost', True); back.attributes('-alpha', 0.0); back.geometry('+-9000+-9000'); back.deiconify(); back.update(); r.attributes('-topmost', True); r.geometry('+-9000+-9000'); r.update_idletasks(); r.deiconify(); r.update()      # made off the screen, so nothing flashes
     hwnd = u.GetParent(r.winfo_id()) or r.winfo_id()

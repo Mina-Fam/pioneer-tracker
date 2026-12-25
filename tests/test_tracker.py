@@ -1,5 +1,6 @@
 """Checks that need no game and no save. Run: python tests/test_tracker.py"""
 import json, os, struct, sys, tempfile, unittest
+from collections import Counter
 from importlib.machinery import SourceFileLoader
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -49,6 +50,26 @@ class World(unittest.TestCase):
         self.assertEqual(T.world_costs(b'nothing about costs'), [1, 1, 1])
         self.assertEqual(T.world_costs(b'\0\0' + number(b'mEnergyCostMultiplier', 5) + number(b'mPartsCostMultiplier', .5) + number(b'mSpacePartsCostMultiplier', 2)), [2, .5, 5])
 
+    def test_switches(self):
+        def switch(name, on): return struct.pack('<i', len(name) + 1) + name + b'\0\x0d\0\0\0BoolProperty\0' + bytes(8) + (b'\x10' if on else b'\0')
+        self.assertTrue(T.rule(b'..' + switch(b'mCheatNoPower', True), b'mCheatNoPower')); self.assertFalse(T.rule(b'..' + switch(b'mCheatNoPower', False), b'mCheatNoPower')); self.assertFalse(T.rule(b'nothing', b'NoBuildCost'))
+
+    def test_no_unlock_cost(self):
+        c = Counter(); c.phase, c.space, c.paid, c.own, c.put, c.gift = 1, 25, Counter(), set(), {}, True
+        self.assertEqual({len(rows) for _, rows in T.groups_on('Tier 1', c, COSTS)[0]}, {0})
+        self.assertEqual(T.groups_on('Phase 1', c, COSTS)[0][0][1][0][2], 1250)      # the Space Elevator still asks for its parts
+
+    def test_factory(self):
+        std = T.drives.Rater(DRIVES).std; rows, ore, extra, other, mw = T.factory({'Motor': 10}, DRIVES, std, DRIVES['watts'])
+        n = {i: round(x, 3) for i, _, _, _, x in rows}; self.assertEqual((n['Motor'], n['Stator'], n['Rotor'], n['SteelPipe']), (2, 4, 5, 3))      # as in the game: 5, 5, 4 and 20 a minute for each machine
+        self.assertEqual({k: round(v, 3) for k, v in ore.items()}, {'OreIron': 315, 'Coal': 90, 'OreCopper': 80}); self.assertFalse(extra or other)
+        rows, ore, extra, other, mw = T.factory({'Plastic': 30}, DRIVES, std, DRIVES['watts'], 2)
+        self.assertEqual((round(ore['LiquidOil'], 3), round(extra['HeavyOilResidue'], 3)), (45, 15)); self.assertAlmostEqual(mw, 2 * 30 * (1 + .5 ** 1.321929), 3)
+        for i in std: T.factory({i: 7}, DRIVES, std, DRIVES['watts'])      # every part can be planned
+
+    def test_keys(self):
+        self.assertEqual(T.good_keys(None), {'open': 'F7', 'hide': 'F8'}); self.assertEqual(T.good_keys({'open': 'F8'}), {'open': 'F7', 'hide': 'F8'}); self.assertEqual(T.good_keys({'open': 'F9', 'hide': 'Q'}), {'open': 'F9', 'hide': 'F8'})
+
     def test_recipes_go_back_to_normal(self):
         before = json.dumps([COSTS['recipes'], DRIVES['recipes']])
         self.assertTrue(T.scale(COSTS, DRIVES, 2)); self.assertEqual(COSTS['recipes']['IronPlateReinforced'][1], [['IronPlate', 12], ['IronScrew', 24]])
@@ -59,6 +80,26 @@ class World(unittest.TestCase):
         for k, (_, before) in T.MAM_ORDER.items(): self.assertTrue({k, *before} <= known, k)
         c = T.Counter(); c.trees, c.own = {'Quartz'}, {'Research_Quartz_0_C'}
         self.assertTrue(T.can_research('Research_Quartz_1_1_C', c)); self.assertFalse(T.can_research('Research_Quartz_2_C', c)); self.assertFalse(T.can_research('Research_Caterium_0_C', c))
+
+
+class Languages(unittest.TestCase):
+    def tearDown(self): T.lang.use('en')
+
+    def test_files_are_complete(self):
+        lines = {c: [l.rstrip('\n').split(' = ', 1) for l in open(os.path.join(HERE, 'lang', c + '.txt'), encoding='utf-8')] for c in T.lang.full() if c != 'en'}
+        first = {k for k, _ in lines['fr']}
+        for c, l in lines.items():
+            self.assertIn(c, T.lang.NAMES); self.assertEqual({k for k, _ in l}, first, c)
+            for k, v in l: self.assertEqual(k.count('{}'), len(__import__('re').findall(r'\{\d?\}', v)), (c, k)); self.assertTrue(v.strip(), (c, k))
+
+    def test_sentences(self):
+        T.lang.use('fr')
+        self.assertEqual(T.lang.tr('You need 40 MW more, see POWER.'), 'Il te manque 40 MW, voir \u00c9NERGIE.')
+        self.assertEqual(T.lang.tr('\u25b8  Better keep these (9)'), '\u25b8  Mieux vaut garder (9)')
+        self.assertEqual(T.lang.tr('Something nobody translated'), 'Something nobody translated')
+
+    def test_english_is_untouched(self):
+        T.lang.use('en'); self.assertEqual(T.lang.tr('Saved'), 'Saved')
 
 
 class Routes(unittest.TestCase):

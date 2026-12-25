@@ -16,6 +16,7 @@ A small see-through window on top of Satisfactory that reads your save and tells
 
 - **Building:** what you have and still need for every Space Elevator phase, HUB tier and MAM tree, down to the basic parts. Click an item to count with a special recipe you unlocked.
 - **Power:** warns you before the breaker trips and when generators run low on fuel, and suggests a fix. The **POWER** page plans ahead: choose what you want to add (a train line, foundries, machines with Somersloops) and it shows the power that takes and the best ways to get it, from where you are and with what you have. The pop-ups can be switched off.
+- **Factory:** choose a part and how many a minute, and it lists the machines, raw material, power and building parts that takes, with the costs of your world. It counts the machines you already have for it.
 - **Drives:** which hard drive recipe to pick, and which ones are worth looking for.
 - **Coupons:** what you can put in the AWESOME Sink without missing it later, and what to buy first in the shop.
 - **Routes:** a trip past the loot you want (Somersloops, Mercer Spheres, slugs, crash pods, parts), based on distance, monsters, gas, and how much fits in your inventory. It also shows crash pods on the way, what to pack for them, and what else lies around each stop (parts you need come first), and copies the coordinates.
@@ -38,9 +39,10 @@ To remove it, delete the folder and `%LOCALAPPDATA%\PioneerTracker` (your settin
 ## Use
 
 - Start it before or after the game. It follows the world you are playing.
-- **F8** shows or hides it. **Shift+F8** makes it a small strip.
+- **F7** opens or closes it, when Steam starts it with the game (see below). **F8** shows or hides it. **Shift+F8** makes it a small strip.
 - While you walk around, the mouse goes straight through it. Open your inventory or a menu to click it.
-- Drag the top to move it, drag any edge to resize it. **Look** changes colours, text size and how see-through it is.
+- Drag the top to move it, drag any edge to resize it. **Customize** changes colours, text size, keys, language and how see-through it is.
+- **Languages:** English, French, German, Spanish and Italian. For the other languages of the game, the names of items and buildings are translated, the rest is English. The texts are in the folder `lang`, one file for each language, corrections are welcome.
 
 ### Open it together with the game (Steam)
 
@@ -55,10 +57,10 @@ The tracker then opens when a world loads and closes when you leave it. Before y
 ## Good to know
 
 - **Your saves are only read.** The one exception is the button **ADD STOPS TO MY MAP**: it writes a separate copy of your save with map markers in it and leaves the original alone. That button is experimental.
-- It does not touch the running game and does not go online. The buttons under **Look** for a new version and for reporting a problem only open a page in your browser.
-- If something goes wrong, it is written to `errors.txt` in `%LOCALAPPDATA%\PioneerTracker`. It stays on your PC, without your user name. You can copy it under **Look** and paste it in your report.
+- It does not touch the running game and does not go online. The buttons under **Customize** for a new version and for reporting a problem only open a page in your browser.
+- If something goes wrong, it is written to `errors.txt` in `%LOCALAPPDATA%\PioneerTracker`. It stays on your PC, without your user name. You can copy it under **Customize** and paste it in your report.
 - It needs the save file on your PC, so in multiplayer it works for the host only.
-- The game must run in windowed or borderless mode for the window to show on top.
+- It shows on top of the game in windowed and borderless mode. In Fullscreen it tries to; if you do not see it there, use borderless.
 - Windows only.
 
 ## Run it from the code

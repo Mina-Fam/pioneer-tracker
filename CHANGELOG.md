@@ -1,5 +1,23 @@
 # Changes
 
+## 0.1.23
+
+- New: FACTORY. Choose a part and how many a minute, and it lists the machines, raw material, power and building parts that takes, with the costs of your world.
+- FACTORY also counts the machines you already have for it, and can send the rest to the POWER page.
+- New: other languages, under Customize. French, German, Spanish and Italian are translated completely. For the other languages of the game, the names of items and buildings are.
+- New: a welcome page when you open the tracker for the first time.
+- Look is now called Customize, and the buttons at the top are the ones every window has: minimize, size and close.
+- New: F7 opens and closes the tracker, when Steam starts it with the game. Both keys can be changed under Customize.
+- When the save is more than 5 minutes old, the top line says how old.
+- Opens in the corner of the game when the game plays in a window, and goes back in front when the game covers it in Fullscreen.
+- Fluids in worlds with other recipe costs are no longer rounded up to whole cubic metres.
+- Worlds with No Power: no power warnings, and POWER says that none is needed.
+- Worlds with No Build Cost: power suggestions no longer ask for parts.
+- Worlds with No Unlock Cost: milestones and research no longer ask for parts.
+- Worlds with No Fuel: generators are never called out of fuel.
+- Hover anywhere left of the buttons, not only on the word Saved, to see how old the save is.
+- The Somersloop line shows the power that machines take in your world.
+
 ## 0.1.22
 
 - New: POWER. Choose what you want to add, like a train line, foundries or machines with Somersloops, and it says how much power that takes and the best ways to get it.

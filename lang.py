@@ -1,0 +1,93 @@
+"""Other languages. The program is written in English; every text goes through tr() just before it is shown. Names of items and buildings come from the game's own files in that language,
+the rest from lang/<code>.txt, one a line: English text with {} for what changes = the same in that language, {} in the same order or {0} {1} in another."""
+import glob, json, os, re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+NAMES = {'en': 'English', 'af': 'Afrikaans', 'ar': 'العربية', 'bg': 'Български', 'ca': 'Català', 'cs': 'Čeština', 'da': 'Dansk', 'de': 'Deutsch', 'el': 'Ελληνικά', 'eo': 'Esperanto', 'es-419': 'Español (LatAm)', 'es-ES': 'Español', 'et': 'Eesti', 'fa': 'فارسی', 'fi': 'Suomi', 'fr': 'Français',
+         'he': 'עברית', 'hi': 'हिन्दी', 'hr': 'Hrvatski', 'hu': 'Magyar', 'ia-001': 'Interlingua', 'id': 'Indonesia', 'ie': 'Interlingue', 'io': 'Ido', 'it': 'Italiano', 'ja': '日本語', 'ko': '한국어', 'kw': 'Kernewek', 'lb': 'Lëtzebuergesch', 'lt': 'Lietuvių', 'lv': 'Latviešu', 'mt': 'Malti', 'nl': 'Nederlands',
+         'no': 'Norsk', 'pl': 'Polski', 'pt-BR': 'Português (BR)', 'pt-PT': 'Português', 'ro': 'Română', 'ru': 'Русский', 'sk': 'Slovenčina', 'sr-Cyrl': 'Српски', 'sr-Latn': 'Srpski', 'sv': 'Svenska', 'th': 'ไทย', 'tr': 'Türkçe', 'uk': 'Українська', 'vi': 'Tiếng Việt', 'vo': 'Volapük', 'vun': 'Kivunjo', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文'}
+now, exact, shapes, memo, missing = 'en', {}, [], {}, set()
+
+
+def full():
+    """Languages whose texts are translated, not only the names."""
+    return ['en'] + sorted(os.path.basename(p)[:-4] for p in glob.glob(os.path.join(HERE, 'lang', '*.txt')))
+
+
+def read_docs(path):
+    with open(path, encoding='utf-16') as f: groups = json.load(f)
+    return {x['ClassName']: (x.get('mDisplayName') or '').replace('\xa0', ' ').strip() for g in groups for x in g['Classes'] if x.get('mDisplayName')}
+
+
+def game_names(code, docs, keep):
+    """{English name: name in this language} from the game files next to docs (en-US.json). Kept in the folder keep, because reading them takes a moment."""
+    if not docs: return {}
+    other = os.path.join(os.path.dirname(docs), code + '.json'); store = os.path.join(keep, f'names_{code}.json')
+    try: stamp = [os.path.getmtime(docs), os.path.getmtime(other)]
+    except OSError: return {}
+    try:
+        with open(store, encoding='utf-8') as f: old = json.load(f)
+        if old['stamp'] == stamp: return old['names']
+    except (OSError, ValueError, KeyError): pass
+    a, b = read_docs(docs), read_docs(other); out = {}
+    for k, n in a.items():
+        if b.get(k) and (n not in out or k.startswith('Desc_')): out[n] = b[k]
+        if n.startswith('Alternate: ') and b.get(k): out.setdefault(n[11:], re.split(r'\s*[:\uff1a]\s*', b[k], maxsplit=1)[-1])      # special recipes, without the word in front
+    try:
+        with open(store, 'w', encoding='utf-8') as f: json.dump({'stamp': stamp, 'names': out}, f, ensure_ascii=False)
+    except OSError: pass
+    return out
+
+
+def use(code, docs=None, keep=None):
+    """Switches to a language."""
+    global now
+    now = code if code in NAMES else 'en'; exact.clear(); shapes.clear(); memo.clear(); missing.clear()
+    if now == 'en': return
+    try: exact.update({k: v for k, v in game_names(now, docs, keep).items() if v})
+    except Exception: pass                        # the game files look different than expected: names stay English
+    try:
+        with open(os.path.join(HERE, 'lang', now + '.txt'), encoding='utf-8') as f: texts = dict(l.rstrip('\n').split(' = ', 1) for l in f if ' = ' in l)
+    except (OSError, ValueError): texts = {}
+    for k, v in texts.items():
+        if '{}' not in k: exact[k] = v
+        else:
+            n = iter(range(99)); v = re.sub(r'\{\}', lambda m: '{%d}' % next(n), v)
+            shapes.append((len(k), re.compile(r'((?:(?!\. |\n|  -  ).)+?)'.join(map(re.escape, k.split('{}'))), re.S), v))      # one gap never runs into the next sentence
+    shapes.sort(key=lambda x: -x[0])
+
+
+def tr(t):
+    """The text in the chosen language. What is not known stays English."""
+    if now == 'en' or not isinstance(t, str) or not re.search('[A-Za-z]', t): return t
+    if t not in memo:
+        if len(memo) > 5000: memo.clear()
+        memo[t] = find(t)
+    return memo[t]
+
+
+def known(t):
+    if t in exact: return exact[t]
+    if t.isupper() and len(t) > 3:
+        for k, v in exact.items():
+            if len(k) == len(t) and k.upper() == t: return v.upper()
+    if t.endswith('s') and t[:-1] in exact: return exact[t[:-1]]      # 8 Constructors: the name as the game writes it
+    for _, p, v in shapes:
+        m = p.fullmatch(t)
+        if m:
+            g = [tr(x) for x in m.groups()]; return re.sub(r'\{(\d+)\}', lambda x: g[int(x.group(1))], v)
+
+
+def find(t):
+    v = known(t)
+    if v is not None: return v
+    m = re.fullmatch(r'([\W\d_]*)(.*?)((?:\s+[\d.,]+)?[\s:.!\u25b4\u25be\u25b8\u2713]*)', t, re.S)      # arrows, numbers and dots around it
+    if (m.group(1) or m.group(3)) and m.group(2):
+        v = known(m.group(2))
+        if v is not None: return m.group(1) + v + m.group(3)
+    m = re.fullmatch(r'(-?[\d.,]+ x )(.+)', t)
+    if m: return m.group(1) + tr(m.group(2))
+    for cut in ('\n', '  -  ', '   ', '  or  ', '. ', ': ', ' + ', ',  ', ', '):      # sentence by sentence, then piece by piece
+        if cut in t.strip(): return (('  ' + tr('or') + '  ') if cut == '  or  ' else cut).join(tr(x) if x.strip() else x for x in t.split(cut))
+    if re.search('[A-Za-z]{2}', t): missing.add(t)
+    return t
