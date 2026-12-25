@@ -82,18 +82,23 @@ def build_spots(nodes, kind, me, sort='Best'):
     return sorted(out, key={'Best': lambda x: -x['size'] / (x['far'] + 500), 'Closest': lambda x: x['far'], 'Most': lambda x: (-x['size'], x['far'])}[sort])
 
 
-def ore_plan(nodes, kind, me, amount, each):
-    """Free nodes near me for this much a minute (each = what a normal node gives): ([(position, [impure, normal, pure] to use there)], how much is still short).
-    One place that has it all is best, if it is not much further than the closest one. Otherwise the closest places together, three at most."""
+def ore_plan(nodes, kind, me, amount, rates, count=None):
+    """Free nodes near me for this much a minute (rates = what an impure, normal and pure node give): ([(position, [impure, normal, pure] to use there)], how much is still short, what these nodes can give at most).
+    One place that has it all is best, if it is not much further than the closest one. Otherwise the closest places together: three at most, or as many as it takes for the count of nodes the player picked."""
     spots = build_spots(nodes, kind, me, 'Closest'); near = spots[0]['far'] if spots else 0
-    whole = [x for x in spots if x['size'] * each >= amount - 1e-6 and x['far'] <= max(near * 1.5, near + 400)]
-    out = []
-    for x in whole[:1] or spots[:3]:
+    has = lambda x: sum(sorted((rates[p] for p in range(3) for _ in range(x['pure'][p])), reverse=True)[:count])
+    whole = [x for x in spots if has(x) >= amount - 1e-6 and x['far'] <= max(near * 1.5, near + 400)][:1]
+    out, give, left = [], 0, count
+    for x in whole + [x for x in spots if x not in whole] if count else whole or spots[:3]:
         use = [0, 0, 0]
         for p in (2, 1, 0):                       # the purest first
-            while use[p] < x['pure'][p] and amount > 1e-6: use[p] += 1; amount -= each * (.5, 1, 2)[p]
+            for _ in range(x['pure'][p]):
+                if left == 0: break
+                if left: left -= 1
+                give += rates[p]
+                if amount > 1e-6: use[p] += 1; amount -= rates[p]
         if any(use): out.append((x['pos'], use))
-    return out, max(0, amount)
+    return out, max(0, amount), give
 
 
 # places for a main base that players and guides name. Coordinates: gamersdecide.com; the rest also from thegamer.com, bisecthosting.com and two Steam threads (2022-2024)

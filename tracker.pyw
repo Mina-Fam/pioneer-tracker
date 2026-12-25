@@ -1,12 +1,12 @@
 """Pioneer Tracker: a see-through window over Satisfactory with what you still need, power warnings, hard drives, coupons and loot routes.
 It only READS your saves. The one thing it ever writes in the save folder is a copy with map markers, and only when you press ADD STOPS TO MY MAP.
 Fan-made, not made or endorsed by Coffee Stain Studios. License: GPL-3.0, see LICENSE."""
-import calendar, glob, json, math, os, platform, re, struct, sys, threading, time, traceback, webbrowser, zlib
+import calendar, glob, json, math, os, platform, re, struct, sys, threading, time, traceback, types, webbrowser, zlib
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, lang, route, subprocess
 
-VERSION = '0.1.28'
+VERSION = '0.1.29'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -225,7 +225,7 @@ def settings(path):
         try: os.replace(path, path[:-5] + '.broken.json')
         except OSError: pass
         return {}
-    kinds = {'page': str, 'double': bool, 'mini': bool, 'glass': bool, 'picks': dict, 'trip': dict, 'goal': str, 'spot': dict, 'place': list, 'wide': int, 'tall': int, 'high': int, 'look': dict, 'routes': dict, 'worlds': dict, 'adds': dict, 'quiet': bool, 'motors': dict, 'factory': dict, 'keys': dict, 'auto': list, 'lang': str, 'ores': dict, 'loops': list}
+    kinds = {'page': str, 'double': bool, 'mini': bool, 'glass': bool, 'picks': dict, 'trip': dict, 'goal': str, 'spot': dict, 'place': list, 'wide': int, 'tall': int, 'high': int, 'look': dict, 'routes': dict, 'worlds': dict, 'adds': dict, 'quiet': bool, 'motors': dict, 'factory': dict, 'keys': dict, 'auto': list, 'lang': str, 'ores': dict, 'nodes': dict, 'shards': bool, 'loops': list}
     c = {k: v for k, v in c.items() if k not in kinds or type(v) is kinds[k]}
     p = c.get('place', [0, 0])
     if len(p) not in (2, 3) or any(type(v) not in (int, float) for v in p[:2]) or type((p + [None])[2]) not in (int, float, type(None)): c.pop('place')
@@ -235,7 +235,7 @@ def settings(path):
     t = {k: v for k, v in c.get('trip', {}).items() if (ok[k](v) if k in ok else type(v) is bool)}
     if 'want' in t: known = {l[0] for l in LOOT}; t['want'] = {k: v for k, v in t['want'].items() if k in known and v in route.STEPS[k in route.COLLECT]}
     c['loops'] = [k for k in c.get('loops', []) if isinstance(k, str)]
-    c['ores'] = {k: v for k, v in c.get('ores', {}).items() if v in PURITY}
+    c['ores'] = {k: v for k, v in c.get('ores', {}).items() if v in PURITY}; c['nodes'] = {k: v for k, v in c.get('nodes', {}).items() if type(v) is int and 0 < v < 1000}
     c['motors'] = {k: v for k, v in c.get('motors', {}).items() if type(v) is int and 0 < v < 100000}
     c['factory'] = {k: v for k, v in c.get('factory', {}).items() if type(v) in (int, float) and 0 < v < 1e6}; c['keys'] = good_keys(c.get('hotkeys'))      # 'keys' was 0.1.23, with other standard keys
     c['trip'] = t; s = c.get('spot', {})
@@ -1057,7 +1057,7 @@ def gui():
     HOT, INK = '#e8622c', '#08080c'   # orange-red = warning, RED = out of fuel or power off
     TALL = 330                                    # tallest the list gets before it scrolls
     WIDE, SMALL = 390, 310                        # full width, mini strip width
-    costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Ranking', 'Waiting']; tabs['ROUTE'] = ['Pick', 'Stops', 'Spots']; tabs['WATT'] = ['Power']; tabs['PLAN'] = ['Factory']; tabs['HELP'] = ['Welcome']; tabs['SINK'] = ['Sink', 'Shop']; tabs['LOOK'] = ['Look']; rater = drives.Rater(load_drives())
+    costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Ranking', 'Waiting']; tabs['ROUTE'] = ['Pick', 'Stops', 'Spots']; tabs['WATT'] = ['Power']; tabs['PLAN'] = ['Factory']; tabs['MINE'] = ['Machines']; tabs['HELP'] = ['Welcome']; tabs['SINK'] = ['Sink', 'Shop']; tabs['LOOK'] = ['Look']; rater = drives.Rater(load_drives())
     new_here = not os.path.exists(CFG); cfg = settings(CFG); cfg['keys'] = good_keys(cfg.get('keys')); MOTORS.update(cfg.get('motors', {}))
     adds, quiet = cfg.get('adds') or {}, bool(cfg.get('quiet'))      # what to add to the power plan; no power pop-ups and sounds
     trip_was = cfg.get('trip') or {}
@@ -1082,6 +1082,8 @@ def gui():
     lang.use(cfg.get('lang', 'en'), docs_path(), DATA)
     loops = list(cfg.get('loops') or [])           # parts made with Somersloops on the FACTORY page
     ores = dict(cfg.get('ores') or {})             # {raw material: kind of node to count with on the FACTORY page}; not in it = the real ones close by
+    node_n = dict(cfg.get('nodes') or {})          # {raw material: how many nodes the player wants to use}; not in it = as many as needed
+    shards = [cfg.get('shards', False)]            # Miners at 250% on the FACTORY page
     making = dict(cfg.get('factory') or {})        # {item: how many a minute} on the FACTORY page
     picks = dict(cfg.get('picks') or {})           # {item: special recipe to count with}; not in it = the normal one
     spot = {'kind': None, 'sort': 'Best', **(cfg.get('spot') or {})}
@@ -1275,6 +1277,47 @@ def gui():
         title('POWER POP-UPS AND SOUNDS', size=10); pop_switch()
         return set()
 
+    def factory_sum(c):                           # everything the plan on the FACTORY page needs: machines, miners on which nodes, power
+        D = rater.d; I = POWER_INFO or POWER_INFO.update(load_drives()) or POWER_INFO; can = unlocked(c); wet = set(costs.get('fluid', ())); runs = getattr(c, 'making', {}); shard_ok = 'Research_PowerSlugs_2_C' in c.own
+        mine = {i: x[0] for i, l in st8['choices'].items() for x in l if x[0] and x[0] == picks.get(i)}; sloops_on = loops if 'Research_Alien_ProductionBooster_C' in c.own else []; best = max([x for x in range(1, 7) if f'Recipe_ConveyorBeltMk{x}_C' in can] or [1])
+        rows, ore, extra, other, mw = factory(making, D, rater.std, I['watts'], c.energy, mine, sloops_on); build_, had, raw, need_shards = Counter(), [], [], 0
+        for i, q, k, b, n in rows:
+            m = math.ceil(n - 1e-6); there = min(m, runs.get((b, k), 0)); had.append(there); build_[b[:-2]] += m - there; mw -= min(there, n) * I['watts'].get(b[:-2], 0) * c.energy * (4 if i in sloops_on else 1)
+        mk = 3 if 'Recipe_MinerMk3_C' in can else 2 if 'Recipe_MinerMk2_C' in can else 1; fast = shards[0] and shard_ok
+        for i, q in ore.most_common():
+            b, each, what = ('Build_WaterPump', 120, 'Water Extractor') if i == 'Water' else ('Build_OilPump', 120, 'Oil Extractor') if i == 'LiquidOil' else (None, 0, '') if i in wet else (f'Build_MinerMk{mk}', 60 * 2 ** (mk - 1), f'Miner Mk.{mk}')
+            x = types.SimpleNamespace(i=i, q=q, b=b, what=what, m=0, node=bool(b) and i != 'Water', top=None); raw.append(x)
+            if i == 'Water': x.m = math.ceil(q / each - 1e-6); mw += x.m * I['watts'].get(b, 0) * c.energy
+            if x.node:
+                x.how = ores.get(i) if c.me else ores.get(i, 'Normal'); x.most = (600 if 'Recipe_PipelineMK2_C' in can else 300) if i == 'LiquidOil' else BELTS[best - 1]
+                full = [each * a * (2.5 if fast else 1) for a in (.5, 1, 2)]; x.rates = [min(a, x.most) for a in full]; x.held = x.rates != full
+                free = [sum(n[0] == i and n[1] == k for n in c.nodes) for k in range(3)]; free = [a if not x.how or PURITY[k] == x.how else 0 for k, a in enumerate(free)]; x.room = sum(free)      # as they are in this world
+                x.count = min(node_n[i], x.room) if i in node_n and x.room else None; x.there = []
+                if x.how: k = PURITY.index(x.how); x.m = min(math.ceil(q / x.rates[k] - 1e-6), x.count or x.room); use = [x.m * (a == k) for a in range(3)]; give = (x.count or x.m) * x.rates[k]; x.short = max(0, q - x.m * x.rates[k])
+                else: x.there, x.short, give = route.ore_plan(c.nodes, i, c.me, q, x.rates, x.count); use = [sum(u[k] for _, u in x.there) for k in range(3)]; x.m = sum(use)
+                x.give = give; x.top = (give if x.count else sum(a * r for a, r in zip(free, x.rates))) / q
+                for n, r, a in zip(use, x.rates, (.5, 1, 2)): speed = r / each / a; mw += n * I['watts'].get(b, 0) * c.energy * speed ** 1.321929; need_shards += n * max(0, math.ceil((speed - 1) * 2 - 1e-6))
+            if b: build_[b] += x.m
+        return types.SimpleNamespace(rows=rows, had=had, raw=raw, extra=extra, other=other, mw=max(0, mw), build=+build_, shards=need_shards, fast=fast, shard_ok=shard_ok, best=best, sloops_on=sloops_on)
+
+    def mine_page(c):                             # BUILDING, FACTORY: the machines of the plan and what it takes to build them
+        st8['title'] = 'My factory'; nm = lambda i: costs['names'].get(i) or rater.d['names'].get(i, i)
+        if not making: tell(row(4), 'Pick a part to plan', DIM); small(row(4), 'Factory plan', lambda: go(tab='PLAN'), 'main'); st8['next'] = [('Pick a part to plan', '')]; return set()
+        F = factory_sum(c); I = POWER_INFO; free = getattr(c, 'free', False); st8['next'] = [('Machines for this', f'{sum(F.build.values()):,}')]
+        for i, q in making.items(): tell(row(), f'{round(q, 1):,g} {nm(i)} a minute', LEFT)
+        small(row(4), 'Factory plan', lambda: go(tab='PLAN')); title('MACHINES', size=10); cost = Counter()
+        if not F.build: tell(row(), 'Everything is built.', OK); return set()
+        for b, m in F.build.most_common():
+            kit = I['kit'].get(b, {}); text = f'{m:,} x {I["names"].get(b + "_C") or b[6:]}'
+            for a, x in kit.items(): cost[a] += x * m
+            if free or not kit: tell(row(3), text, FG, True)
+            elif unfold(('mine', b), text, FG): [line(nm(a), c[a], math.ceil(x * m), 1, key=('mine', b, a)) for a, x in kit.items() if x > 0]
+        title('PARTS TO BUILD IT', size=10)
+        if free: tell(row(), 'Building is free in this world.', OK); return set()
+        for a, x in sorted(((a, x) for a, x in cost.items() if x > 0), key=lambda x: c[x[0]] / x[1]): line(nm(a), c[a], math.ceil(x), key=('factory', a))
+        tell(row(4), 'Belts, splitters, pipes and power lines are not counted.', DIM)
+        return set()
+
     def factory_page(c):                          # what to build to make parts at a steady pace
         boost = 'Research_Alien_ProductionBooster_C' in c.own; sloops_on = loops if boost else []
         D = rater.d; I = POWER_INFO or POWER_INFO.update(load_drives()) or POWER_INFO; can = unlocked(c); st8['title'] = 'Factory plan'; nm = lambda i: costs['names'].get(i) or D['names'].get(i, i); wet = set(costs.get('fluid', ()))
@@ -1305,7 +1348,7 @@ def gui():
         def count(i, n): making.pop(i) if making[i] + n <= 0 else making.update({i: min(99999, making[i] + n)}); changed()
         for i, q in list(making.items()):
             f = row(6); [small(f, t, lambda i=i, v=v: count(i, v), side='right', padx=(4, 0)) for t, v in (('+10', 10), ('+', 1), ('\u2212', -1), ('\u221210', -10))]; tell(f, nm(i), FG if ready(i) else '#8ab8ea', True); tell(row(), f'{num(q)} a minute', LEFT)
-        rows, ore, extra, other, mw = factory(making, D, rater.std, I['watts'], c.energy, mine, sloops_on); build_, runs = Counter(), getattr(c, 'making', {}); to = goes_to(rows, D['recipes'], sloops_on); best = max([x for x in range(1, 7) if f'Recipe_ConveyorBeltMk{x}_C' in can] or [1])
+        F = factory_sum(c); rows, extra, other, mw, best = F.rows, F.extra, F.other, F.mw, F.best; to = goes_to(rows, D['recipes'], sloops_on)
         def connect(i, q, k, m):                  # belts, splitters and mergers for one kind of machine
             R = D['recipes'][k]; made = next(x for a, x in R['out'] if a == i) * (1 + (i in sloops_on)); ways = to.get(i, [])
             if m < 2 and len(ways) < 2 or not unfold(('join', i), 'How to connect them', DIM): return
@@ -1330,8 +1373,8 @@ def gui():
                 if len(ways) > 1: tell(row(2), 'Share it with a splitter. When one side is full, the rest goes to the other.', DIM)
         title('MACHINES', size=10); sloops = 0
         if not boost: tell(row(2), 'Somersloops can go in machines after Production Amplifier in the MAM.', DIM)
-        for i, q, k, b, n in rows:
-            m = math.ceil(n - 1e-6); there = min(m, runs.get((b, k), 0)); build_[b[:-2]] += m - there; mw -= min(there, n) * I['watts'].get(b[:-2], 0) * c.energy * (4 if i in sloops_on else 1); last = n - int(n + 1e-6); f = row(4); tell(f, f'{m} x {I["names"].get(b) or b[6:-2]}', FG if k in can else '#8ab8ea', True)
+        for (i, q, k, b, n), there in zip(rows, F.had):
+            m = math.ceil(n - 1e-6); last = n - int(n + 1e-6); f = row(4); tell(f, f'{m} x {I["names"].get(b) or b[6:-2]}', FG if k in can else '#8ab8ea', True)
             tell(row(), f'{num(q)} {nm(i)} a minute' + (f', the last one at {max(1, round(last * 100))}%' if last > 1e-6 else ''), DIM)
             each_ = I['slots'].get(b[:-2], 0)
             if each_ and boost:
@@ -1340,39 +1383,40 @@ def gui():
             connect(i, q, k, m)
             if there: tell(row(), 'You have all of them.' if there == m else f'You have {there} of these {m}.', OK if there == m else LEFT)
         if sloops: tell(row(6), f'Somersloops for this: {sloops}. You have {c["WAT1"]:,}.', OK if c['WAT1'] >= sloops else HOT, True)
-        mk = 3 if 'Recipe_MinerMk3_C' in can else 2 if 'Recipe_MinerMk2_C' in can else 1; title('RAW MATERIAL', size=10)
-        for i, q in ore.most_common():
-            b, each, what = ('Build_WaterPump', 120, 'Water Extractor') if i == 'Water' else ('Build_OilPump', 120, 'Oil Extractor') if i == 'LiquidOil' else (None, 0, '') if i in wet else (f'Build_MinerMk{mk}', 60 * 2 ** (mk - 1), f'Miner Mk.{mk}')
-            f = row(4); tell(f, f'{num(q)} {nm(i)} a minute', FG, True)
-            if b and i != 'Water':                # which nodes: the real ones close by, or all of one kind
-                how_ = ores.get(i) if c.me else ores.get(i, 'Normal'); f = row(2)
-                for t in ([None] if c.me else []) + PURITY: small(f, t or 'Near me', lambda i=i, t=t: (ores.update({i: t}) if t else ores.pop(i, None), changed()), t == how_)
-            if b and i != 'Water' and not how_:
-                there, short = route.ore_plan(c.nodes, i, c.me, q, each); m = sum(sum(u) for _, u in there)
-                for p, u in there:
-                    tell(row(), f'{sum(u)} x {what}: ' + ', '.join(f'{u[k]} {t}' for k, t in ((2, 'pure'), (1, 'normal'), (0, 'impure')) if u[k]), DIM)
-                    f = row(); tell(f, f'{p[0]:.0f}, {p[1]:.0f}', OR, True); tell(f, route.where(c.me, p), DIM); copy_one(f, p, ('ore', i, p))
-                if short: tell(row(), f'Still {num(short)} a minute short with the free nodes close to you.', HOT)
-            elif b:
-                k = 1 if i == 'Water' else PURITY.index(how_); m = math.ceil(q / (each * (.5, 1, 2)[k]) - 1e-6)
-                tell(row(), f'{m} x {what}' + ('' if i == 'Water' else (' on an impure node', ' on a normal node', ' on a pure node')[k] if m == 1 else (' on impure nodes', ' on normal nodes', ' on pure nodes')[k]), DIM)
-            if b: build_[b] += m; mw += m * I['watts'].get(b, 0) * c.energy
-            else: tell(row(), 'From a resource well', DIM)
+        title('RAW MATERIAL', size=10); tops = {x.i: x.top for x in F.raw if x.node}
+        if F.shard_ok and tops: small(row(2), '250% with Power Shards', lambda: (shards.__setitem__(0, not shards[0]), changed()), F.fast)
+        for x in F.raw:
+            f = row(4); tell(f, f'{num(x.q)} {nm(x.i)} a minute', FG, True)
+            if not x.b: tell(row(), 'From a resource well', DIM); continue
+            if not x.node: tell(row(), f'{x.m} x {x.what}', DIM); continue
+            f = row(2)                            # which nodes: the real ones close by, or all of one kind
+            for t in ([None] if c.me else []) + PURITY: small(f, t or 'Near me', lambda i=x.i, t=t: (node_n.pop(i, None), ores.update({i: t}) if t else ores.pop(i, None), changed()), t == x.how)
+            tell(row(), f'1 node gives {num(x.rates[0])} impure, {num(x.rates[1])} normal, {num(x.rates[2])} pure a minute.', DIM)
+            if x.held: tell(row(), f'Your best {"pipe" if x.i == "LiquidOil" else "belt"} carries {num(x.most)} a minute, so a node cannot give more.', OR)
+            f = row(2); now_ = x.count or x.m; [small(f, t, lambda i=x.i, n=n: (node_n.update({i: n}), changed()), side='right', padx=(4, 0)) for t, n in (('+', min(x.room, now_ + 1)), ('\u2212', max(1, now_ - 1))) if x.room]
+            tell(f, f'Nodes: {now_} of {x.room} free', FG if x.room else HOT)
+            if x.count: small(row(), 'As many as needed', lambda i=x.i: (node_n.pop(i, None), changed())); tell(row(), f'Your nodes give {num(x.give)} a minute' + (f', {num(x.short)} short.' if x.short > 1e-6 else '.'), HOT if x.short > 1e-6 else OK)
+            if x.how and x.m: tell(row(), f'{x.m} x {x.what}' + ((' on an impure node', ' on a normal node', ' on a pure node') if x.m == 1 else (' on impure nodes', ' on normal nodes', ' on pure nodes'))[PURITY.index(x.how)], DIM)
+            for p, u in x.there:
+                tell(row(), f'{sum(u)} x {x.what}: ' + ', '.join(f'{u[k]} {t}' for k, t in ((2, 'pure'), (1, 'normal'), (0, 'impure')) if u[k]), DIM)
+                f = row(); tell(f, f'{p[0]:.0f}, {p[1]:.0f}', OR, True); tell(f, route.where(c.me, p), DIM); copy_one(f, p, ('ore', x.i, p))
+            if x.short > 1e-6 and not x.count: tell(row(), f'Still {num(x.short)} a minute short' + (', the map has no more free nodes like this.' if x.how else ' with the free nodes close to you.'), HOT)
+        if F.shards: tell(row(6), f'Power Shards for this: {F.shards}. You have {c["CrystalShard"]:,}.', OK if c['CrystalShard'] >= F.shards else HOT, True)
+        if tops:                                  # how far these nodes go: the ore that runs out first decides
+            low = min(tops, key=tops.get); cut = lambda q: math.floor(q * tops[low] * (1 if q * tops[low] >= 10 else 10) + 1e-6) / (1 if q * tops[low] >= 10 else 10); title('MOST YOU CAN MAKE', size=10)
+            tell(row(), 'With the nodes you picked.' if any(i in node_n for i in tops) else 'With every free node you could pick.', DIM)
+            for i, q in making.items(): tell(row(), f'{num(cut(q))} {nm(i)} a minute', HOT if tops[low] < 1 - 1e-6 else OK, True)
+            tell(row(), f'{nm(low)} runs out first.', DIM); new_ = {i: min(99999, cut(q)) for i, q in making.items()}
+            if all(new_.values()) and any(abs(new_[i] - making[i]) > .05 for i in new_): small(row(4), 'Make that much', lambda: (making.update(new_), changed()))
         for i, q in other.items(): tell(row(4), f'{num(q)} {nm(i)} a minute from somewhere else', HOT)
         for i, q in extra.items(): tell(row(4), f'Also makes {num(q)} {nm(i)} a minute: use it or the machines stop.', OR)
-        facts = getattr(c, 'watt', None) or {}; free = facts.get('made', 0) - facts.get('total', 0); st8['next'] = [('Machines for this', f'{sum(build_.values()):,}')]
+        facts = getattr(c, 'watt', None) or {}; free = facts.get('made', 0) - facts.get('total', 0); st8['next'] = [('Machines for this', f'{sum(F.build.values()):,}')]
         if not getattr(c, 'unplugged', False):
-            mw = max(0, mw); title(f'POWER: {math.ceil(mw):,} MW', size=10); tell(row(), f'You have {max(0, free):,} MW left now' + (', that is enough.' if free >= mw else f'. You need {math.ceil(mw - max(0, free)):,} MW more, see POWER.'), OK if free >= mw else HOT)
-            plan_ = {b: [n, False] for b, n in build_.items() if n and b in ADDS and n < 1000}
+            title(f'POWER: {math.ceil(mw):,} MW', size=10); tell(row(), f'You have {max(0, free):,} MW left now' + (', that is enough.' if free >= mw else f'. You need {math.ceil(mw - max(0, free)):,} MW more, see POWER.'), OK if free >= mw else HOT)
+            plan_ = {b: [n, False] for b, n in F.build.items() if b in ADDS and n < 1000}
             if plan_: small(row(4), 'Plan the power for this', lambda: (adds.clear(), adds.update(plan_), go(tab='WATT')))
-        title('PARTS TO BUILD IT', size=10)
-        if getattr(c, 'free', False): tell(row(), 'Building is free in this world.', OK); return set()
-        if not sum(build_.values()): tell(row(), 'Everything is built.', OK); return set()
-        cost = Counter()
-        for b, m in build_.items():
-            for a, x in I['kit'].get(b, {}).items(): cost[a] += x * m
-        for a, x in sorted(((a, x) for a, x in cost.items() if x > 0), key=lambda x: c[x[0]] / x[1]): line(nm(a), c[a], math.ceil(x), key=('factory', a))
-        tell(row(4), 'Belts, splitters, pipes and power lines are not counted.', DIM)
+        if F.build: small(row(8), 'Parts to build it', lambda: go(tab='MINE'), 'main')      # the list has its own page under BUILDING
+        else: tell(row(8), 'Everything is built.', OK)
         return set()
 
     def choose(which):                            # wait for the key that is pressed next
@@ -1497,7 +1541,7 @@ def gui():
         hint_off(); st8['shown'] = False; news.grid_forget(); u.ShowWindow(hwnd, 0); u.ShowWindow(hback, 0)
 
     def remember():
-        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'ores': ores, 'loops': loops, 'hotkeys': cfg['keys'], 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look})
+        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'ores': ores, 'nodes': node_n, 'shards': shards[0], 'loops': loops, 'hotkeys': cfg['keys'], 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look})
         except OSError: pass
 
     def changed():                                # another page or plan: new list, no announcements
@@ -1674,7 +1718,7 @@ def gui():
     def make(cls, p, kind='', do=None, **o):      # the next widget in p: the one from last time if it fits, changed only where needed
         kids = p.__dict__.setdefault('_kids', []); i = p._i; p._i += 1; o = {'bg': BG, **PLAIN[cls], **o}
         if 'font' in o: o['font'] = Z(o['font'])
-        if 'text' in o: o['text'] = lang.tr(o['text'])
+        if 'text' in o: o['text'] = re.sub(r'(?<=\d) (?=\S)', '\u00a0', lang.tr(o['text'])) if o.pop('glue', 0) else lang.tr(o['text'])      # glue: a number stays on the line of its name
         if cls is tk.Button: o['activebackground'], o['activeforeground'] = o['bg'], o['fg']
         if i < len(kids) and (kids[i]._cls, kids[i]._kind) == (cls, kind):
             w = kids[i]; new = {a: b for a, b in o.items() if w._o.get(a) != b}
@@ -1724,12 +1768,12 @@ def gui():
         start(nav)
         if c.fix: fix_box(c)
         made, used = biofuel(c, costs, rater.d) if c.dry else (0, [])      # burners without fuel: what is in store for them
-        if made: put(make(tk.Label, nav, text=f'You can make {made:,} Solid Biofuel from what you have: ' + ', '.join(f'{n:,} {costs["names"].get(i, i)}' for n, i in used) + '.', fg=OR, font=('Segoe UI Semibold', 9), justify='left', anchor='w', wraplength=WIDE - 24), 'pack', fill='x', pady=(0, 5))
+        if made: put(make(tk.Label, nav, text=f'You can make {made:,} Solid Biofuel from what you have: ' + ', '.join(f'{n:,} {costs["names"].get(i, i)}' for n, i in used) + '.', glue=1, fg=OR, font=('Segoe UI Semibold', 9), justify='left', anchor='w', wraplength=WIDE - 24), 'pack', fill='x', pady=(0, 5))
         n_top = [x for x in ('DRIVES', 'ROUTE', 'WATT', 'PLAN', 'SINK') if x not in look['hide']]; top = put(make(tk.Frame, nav), 'pack', fill='x'); columns(top, 1)
         def button(where, text, on, cmd, row, col, big, done=False):
             bg, fg = (SEL, OR) if on else (BTN, OK if done else DIM)
             put(make(tk.Button, where, do=cmd, text=text, bg=bg, fg=fg, font=('Segoe UI', 11 if big else 10, 'bold'), pady=4 if big else 2), 'grid', row=row, column=col, sticky='we', padx=1, pady=1)
-        building = st8['tab'] in ('PHASES', 'TIERS', 'MAM')
+        building = st8['tab'] in ('PHASES', 'TIERS', 'MAM', 'MINE')
         if building: cfg['build'] = st8['tab']
         def menu_(): st8['menu'] = not st8['menu']; changed()
         name = {'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'DRIVES': 'DRIVES', 'SINK': 'COUPONS', 'LOOK': 'CUSTOMIZE', 'HELP': 'WELCOME'}.get(st8['tab'], 'BUILDING')
@@ -1740,8 +1784,9 @@ def gui():
                 put(make(tk.Button, top, do=lambda t=t: go(tab=t), text=text, bg=BTN, fg=OR if text == name and st8['picked'] else FG, font=('Segoe UI Semibold', 10), pady=3), 'grid', row=i + 1, column=0, sticky='we', padx=18, pady=1)
         if st8['tab'] in ('LOOK', 'WATT', 'PLAN', 'HELP') or not st8['picked']: return end(nav)
         if building:
-            l = [t for t in ('PHASES', 'TIERS', 'MAM') if t not in look['hide']]; mid = put(make(tk.Frame, nav), 'pack', fill='x', pady=(4, 0)); columns(mid, len(l))
-            for i, t in enumerate(l): button(mid, t, t == st8['tab'], lambda t=t: go(tab=t), 0, i, False)
+            l = [t for t in ('PHASES', 'TIERS', 'MAM') if t not in look['hide']] + ['MINE'] * bool(making or st8['tab'] == 'MINE'); mid = put(make(tk.Frame, nav), 'pack', fill='x', pady=(4, 0)); columns(mid, len(l))
+            for i, t in enumerate(l): button(mid, 'FACTORY' if t == 'MINE' else t, t == st8['tab'], lambda t=t: go(tab=t), 0, i, False)
+            if st8['tab'] == 'MINE': return end(nav)
         across = 3 if st8['tab'] == 'MAM' else len(tabs[st8['tab']])
         sub = put(make(tk.Frame, nav), 'pack', fill='x', pady=(4, 0)); columns(sub, across)
         for i, p in enumerate(tabs[st8['tab']]):
@@ -1753,10 +1798,10 @@ def gui():
         n = body._n; body._n += 1; rest = max(0, need - have)
         key = key or name; d = have - st8['prev'].get(key, have); st8['prev'][key] = have
         col = OK if not rest else FG if not depth else '#e6e9f5'; size = 10 if not depth else 9
-        num = lambda v: f'{math.ceil(v):,}'
+        num = lambda v: f'{math.ceil(v):,}'; long = max(0, len(num(have) + num(need) + num(rest)) - 13)      # very big numbers take room from the name
         mark = '' if not path else ('\u25be ' if path in st8['open'] else '\u25b8 ')
         do = path and (lambda: (st8['open'].symmetric_difference_update({path}), r.after_idle(changed))); hand = 'hand2' if path else ''; semi = 'Segoe UI Semibold'
-        for i, o in enumerate((dict(text='      ' * depth + mark + name, fg=col, font=(semi, size), anchor='w', justify='left', wraplength=int(WIDE - (185 if lang.now == 'en' else 265) * SIZES[look['size']]), cursor=hand, do=do),
+        for i, o in enumerate((dict(text='      ' * depth + mark + name, fg=col, font=(semi, size), anchor='w', justify='left', wraplength=int(WIDE - ((185 if lang.now == 'en' else 265) + 11 * long) * SIZES[look['size']]), cursor=hand, do=do),
                                dict(text=f'{num(have)} / {num(need)}', fg=FG, font=(semi, size), cursor=hand, do=do),
                                dict(text='done' if not rest else num(rest) + ' left', fg=LEFT if rest else col, font=('Segoe UI', size, 'bold'), cursor=hand, do=do),
                                dict(text=f'{d:+,}' if d else '', fg=OK if d > 0 else DIM, width=5, font=(semi, 9)))):
@@ -2294,6 +2339,7 @@ def gui():
         if st8['tab'] == 'WATT': sloop.grid_remove(); return finish(power_page(c), 'Counted for everything running at the same time')
         if st8['tab'] == 'HELP': sloop.grid_remove(); return finish(welcome_page(), 'You find this page again under Customize')
         if st8['tab'] == 'PLAN': sloop.grid_remove(); return finish(factory_page(c), 'Uses your recipes and the costs of this world')
+        if st8['tab'] == 'MINE': sloop.grid_remove(); return finish(mine_page(c), 'Uses your recipes and the costs of this world')
         if st8['tab'] == 'LOOK': sloop.grid_remove(); return finish(look_page(), 'Changes are saved right away')
         if st8['tab'] == 'DRIVES': sloop.grid_remove(); return finish(drives_page(c, page), 'Compared with the normal recipe, all the way from ore')
         if st8['tab'] == 'SINK': sloop.grid_remove(); return finish(sink_page(c) if page == 'Sink' else shop_page(c), 'Prices and points come from the game files')

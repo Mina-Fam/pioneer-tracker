@@ -80,6 +80,8 @@ def known(t):
 
 def find(t):
     v = exact.get(t) or (known(t[:-1]) if len(t) > 9 and t[-1] in '.:' else None)      # without the dot, so it cannot end up in the middle
+    m = v is None and re.match('[\u2713\u25b8\u25be] +(?=.)', t)      # the tick of a lit button, the arrow of a line that opens
+    if m: return m.group() + tr(t[m.end():])
     if v is not None: return v if t in exact else v + ('\u3002' if t[-1] == '.' and now[:2] in ('ja', 'zh') else t[-1])
     m = re.fullmatch(r'(\W*\d+\.\s+)?(\d[\d.,]* [^+.:]+(?: \+ \d[\d.,]* [^+.:]+)+)', t)      # 3.  2 Coal Generators + 1 Water Extractor
     if m: return (m.group(1) or '') + ' + '.join(tr(x) for x in m.group(2).split(' + '))
@@ -96,5 +98,7 @@ def find(t):
         if cut in t.strip(): return (('  ' + tr('or') + '  ') if cut == '  or  ' else '\u3002' if cut == '. ' and now[:2] in ('ja', 'zh') else cut).join(tr(x) if x.strip() else x for x in t.split(cut))
     m = re.fullmatch(r'([\d.,]+) of ([\d.,]+)', t)
     if m: return f'{m.group(1)} / {m.group(2)}'
+    m = re.fullmatch(r'([^()]+) (\([^()]+\))', t)      # 30 coupons (not open yet)
+    if m: return tr(m.group(1)) + ' ' + tr(m.group(2))
     if re.search('[A-Za-z]{2}', t): missing.add(t)
     return t

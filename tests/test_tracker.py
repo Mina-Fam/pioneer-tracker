@@ -130,10 +130,13 @@ class Routes(unittest.TestCase):
         self.assertAlmostEqual(dict(to['IronPlate'])['IronPlateReinforced'], 60); self.assertAlmostEqual(sum(x for _, x in to['IronIngot']), next(q for i, q, *_ in rows if i == 'IronIngot'))      # all that is made is used
 
     def test_ore_plan(self):
-        nodes = [('OreIron', 1, (100, 0, 0)), ('OreIron', 2, (150, 0, 0)), ('OreIron', 0, (900, 0, 0)), ('OreIron', 2, (5000, 0, 0)), ('Coal', 2, (10, 0, 0))]; plan = lambda n: route.ore_plan(nodes, 'OreIron', (0, 0, 0), n, 60)
-        self.assertEqual(plan(100), ([((125, 0, 0), [0, 0, 1])], 0)); self.assertEqual(plan(150), ([((125, 0, 0), [0, 1, 1])], 0))      # the pure one first
-        there, short = plan(200); self.assertEqual([u for _, u in there], [[0, 1, 1], [1, 0, 0]]); self.assertEqual(short, 0)
-        self.assertEqual(plan(1000)[1], 1000 - 180 - 30 - 120); self.assertEqual(route.ore_plan(nodes, 'Stone', (0, 0, 0), 50, 60), ([], 50))
+        nodes = [('OreIron', 1, (100, 0, 0)), ('OreIron', 2, (150, 0, 0)), ('OreIron', 0, (900, 0, 0)), ('OreIron', 2, (5000, 0, 0)), ('Coal', 2, (10, 0, 0))]; R = [30, 60, 120]; plan = lambda n, count=None, r=R: route.ore_plan(nodes, 'OreIron', (0, 0, 0), n, r, count)
+        self.assertEqual(plan(100)[:2], ([((125, 0, 0), [0, 0, 1])], 0)); self.assertEqual(plan(150)[:2], ([((125, 0, 0), [0, 1, 1])], 0))      # the pure one first
+        there, short, _ = plan(200); self.assertEqual([u for _, u in there], [[0, 1, 1], [1, 0, 0]]); self.assertEqual(short, 0)
+        self.assertEqual(plan(1000)[1], 1000 - 180 - 30 - 120); self.assertEqual(route.ore_plan(nodes, 'Stone', (0, 0, 0), 50, R), ([], 50, 0))
+        self.assertEqual(plan(1000, 1)[1:], (880, 120)); self.assertEqual(plan(1000, 2)[1:], (820, 180)); self.assertEqual(plan(1000, 9)[1:], (670, 330))      # never more than the picked nodes, or than there are
+        there, short, give = plan(50, 3); self.assertEqual((sum(map(sum, (u for _, u in there))), short, give), (1, 0, 210))      # picked more than needed: only what is needed is built
+        self.assertEqual(plan(150, None, [30, 60, 60])[1], 0); self.assertEqual(plan(150, 2, [30, 60, 60])[1:], (30, 120))      # a slow belt holds a pure node back
 
     def test_suggestion(self):
         left = {'Rotor': 40, 'Motor': 30, 'Iron Plate': 90, 'Wire': 10, 'Somersloop': 9, 'Mercer Sphere': 0, 'Crash Pod': 5}; worth = {'Rotor': 140, 'Motor': 1520, 'Iron Plate': 6, 'Wire': 6}

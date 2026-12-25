@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.29
+
+- FACTORY knows how much ore there really is: it shows what 1 node gives, and you choose how many nodes to use, never more than are free. Purity and nodes are read from your own world.
+- FACTORY shows the most you can make with those nodes and which ore runs out first. One click sets the plan to that.
+- FACTORY can count with Miners at 250% with Power Shards, and says how many shards that takes. Your best belt or pipe is the limit.
+- The parts to build your factory have their own page: BUILDING, FACTORY. Click a machine to see what it takes.
+- New languages: Catalan, Afrikaans and Estonian.
+- Machine names behind an arrow are translated.
+- In the line about Solid Biofuel, a number stays on the same line as its name.
+
 ## 0.1.28
 
 - New languages: Swedish, Danish, Greek, Indonesian, Croatian, Slovak and Serbian (Latin and Cyrillic).
