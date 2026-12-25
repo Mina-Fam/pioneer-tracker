@@ -1416,7 +1416,7 @@ def gui():
         f = row(4); small(f, 'A whole train line', line_); small(row(2), 'A truck route', road_); f = row(2)
         if shut: small(f, 'Hide what is locked' if st8.get('locked') else 'Show what is locked', lambda: (st8.update(locked=not st8.get('locked')), changed()))
         if adds: small(row(2), 'Clear all', lambda: (adds.clear(), changed()))
-        l = adding(c, adds); more = sum(x[3] for x in l)
+        l = adding(c, adds); plan_ = plan_power(c)[0] if making else 0; more = sum(x[3] for x in l) + plan_      # the plan of FACTORY counts too: what it takes on top of the machines that stand there
         def count(k, n): adds.pop(k) if adds[k][0] + n < 1 else adds[k].__setitem__(0, min(999, adds[k][0] + n)); changed()
         def two_(k): adds[k][1] = not adds[k][1]; changed()
         for k, n, two, mw in l:
@@ -1427,10 +1427,10 @@ def gui():
         if any(k.startswith('Build_Train') or k == 'Train' for k in adds): tell(row(4), 'The track carries the power from station to station, so you only need power at one end.', DIM)
         if any('TruckStation' in k for k in adds): tell(row(4), 'Tractors and trucks share the Truck Station. They run on fuel, not on power.', DIM)
         need = round(total + more); gap = need - made; plan = need if gap > 0 else made + 100
-        title(f'WITH THIS YOU NEED {need:,} MW' if l else 'RIGHT NOW', size=10)
+        title(f'WITH THIS YOU NEED {need:,} MW' if l or plan_ else 'RIGHT NOW', size=10); plan_ and tell(row(), f'Your machines now, plus {plan_:,} MW for your factory plan' + (' and what you add.' if l else '.'), DIM)
         if gap > 0: tell(row(), f'That is {gap:,} MW more than you make now.', HOT); st8['next'] = [('Power still to make', f'{gap:,} MW')]
-        else: tell(row(), f'You have enough. {-gap:,} MW is left' + (' after this.' if l else '.'), OK); st8['next'] = [('Power left', f'{-gap:,} MW')]
-        ways = power_fix(c, {'dry': [], 'loose': [], 'hub': 0, 'all': 0, **facts, 'ahead': True, 'made': made, 'most': plan, 'users': [] if l or gap <= 0 else facts.get('users', [])})
+        else: tell(row(), f'You have enough. {-gap:,} MW is left' + (' after this.' if l or plan_ else '.'), OK); st8['next'] = [('Power left', f'{-gap:,} MW')]
+        ways = power_fix(c, {'dry': [], 'loose': [], 'hub': 0, 'all': 0, **facts, 'ahead': True, 'made': made, 'most': plan, 'users': [] if l or plan_ or gap <= 0 else facts.get('users', [])})
         title('HOW TO GET IT, BEST FIRST' if gap > 0 else 'IF YOU WANT 100 MW MORE, BEST FIRST', size=10); short = bool(ways) and ways[0][0] == 'use' and 'short' in ways[0][2]
         self_ = lasting(ways)
         for i, (kind, text, why, miss) in enumerate(ways):
