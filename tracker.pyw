@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, lang, route, subprocess
 
-VERSION = '0.1.33'
+VERSION = '0.1.34'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -145,6 +145,26 @@ def boosts(objs):
             v = d.find(b'\0mPendingPotential\0'); v = d.find(b'\x04\0\0\0\0', v, v + 90) if v >= 0 else -1; speed = struct.unpack_from('<f', d, v + 5)[0] if v > 0 else 1
             all_.setdefault(k, []).append((speed, 1 + min(1, n / slots[m.group(1).decode()])))
     return {k: sum(a * b for a, b in l) / sum(a for a, _ in l) for k, l in all_.items() if any(b > 1 for _, b in l) and sum(a for a, _ in l) > 0}
+
+
+def looped(objs):
+    """{(building, recipe): [Somersloops in each machine that has any, most first]}"""
+    out, inv = {}, {n: d for n, actor, d in objs if not actor and n.endswith(b'.InventoryPotential') and b'Desc_WAT1_C\0' in d}
+    for name, actor, d in objs:
+        p = inv.get(name + b'.InventoryPotential') if actor else None
+        m = p and re.search(rb'\.(Build_\w+?_C)_\d+$', name); r = m and re.search(rb'mCurrentRecipe\0.{0,200}?\.(Recipe_\w+?_C)\0', d, re.S)
+        n = sum(amount_after(p, x.end(), b'NumItems') or 0 for x in re.finditer(rb'Desc_WAT1_C\0', p)) if r else 0
+        if n: out.setdefault((m.group(1).decode(), r.group(1).decode()), []).append(n)
+    return {k: sorted(l, reverse=True) for k, l in out.items()}
+
+
+def sloops_left(rows, slots, loops, inside):
+    """How many Somersloops the plan still takes, after those that are in its machines already."""
+    need = 0
+    for i, q, k, b, n in rows:
+        m, each = math.ceil(n - 1e-6), slots.get(b[:-2], 0)
+        if i in loops: need += each * m - sum(min(each, x) for x in inside.get((b, k), [])[:m])
+    return need
 
 
 def save_json(path, data):
@@ -328,7 +348,7 @@ def read(path):
             v = amount_after(d, m.end(), b'NumItems')
             if v:
                 c[(m.group(1) or m.group(2)).decode()] += v
-    c.taken, c.seen, c.me = route.look(s, LOOT); c.nodes, c.odd = route.world_nodes(objs, NODES); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs)
+    c.taken, c.seen, c.me = route.look(s, LOOT); c.nodes, c.odd = route.world_nodes(objs, NODES); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs); c.looped = looped(objs)
     c.boost = boosts(objs); c.paid = Counter(); c.own, c.put, c.trees = set(), {}, set(); c.space, c.parts, c.energy = world_costs(s)
     for name, _, d in objs:
         if name.endswith(b'.SchematicManager'): c.own, c.put = milestones(d)
@@ -1437,7 +1457,7 @@ def gui():
                 x.give = give; x.top = (give if x.count else sum(a * r for a, r in zip(free, x.rates))) / q
                 for n, r, a in zip(use, x.rates, (.5, 1, 2)): speed = r / each / a; mw += n * I['watts'].get(b, 0) * c.energy * speed ** 1.321929; need_shards += n * max(0, math.ceil((speed - 1) * 2 - 1e-6))
             if b: build_[b] += x.m
-        return types.SimpleNamespace(rows=rows, had=had, raw=raw, extra=extra, other=other, mw=max(0, mw), build=+build_, shards=need_shards, fast=fast, shard_ok=shard_ok, best=best, sloops_on=sloops_on)
+        return types.SimpleNamespace(rows=rows, had=had, raw=raw, extra=extra, other=other, mw=max(0, mw), build=+build_, shards=need_shards, fast=fast, shard_ok=shard_ok, best=best, sloops_on=sloops_on, sloops=sloops_left(rows, I['slots'], sloops_on, getattr(c, 'looped', {})))
 
     def mine_page(c):                             # BUILDING, FACTORY: the machines of the plan and what it takes to build them
         st8['title'] = 'My factory'; nm = lambda i: costs['names'].get(i) or rater.d['names'].get(i, i)
@@ -1445,16 +1465,18 @@ def gui():
         F = factory_sum(c); I = POWER_INFO; free = getattr(c, 'free', False); st8['next'] = [('Machines for this', f'{sum(F.build.values()):,}')]
         for i, q in making.items(): tell(row(), f'{round(q, 1):,g} {nm(i)} a minute', LEFT)
         small(row(4), 'Factory plan', lambda: go(tab='PLAN')); title('MACHINES', size=10); cost = Counter()
-        if not F.build: tell(row(), 'Everything is built.', OK); return set()
+        if not F.build: tell(row(), 'Everything is built.', OK)
+        if not F.build and not F.sloops: return set()
         for b, m in F.build.most_common():
             kit = I['kit'].get(b, {}); text = f'{m:,} x {I["names"].get(b + "_C") or b[6:]}'
             for a, x in kit.items(): cost[a] += x * m
             if free or not kit: tell(row(3), text, FG, True)
             elif unfold(('mine', b), text, FG): [line(nm(a), c[a], math.ceil(x * m), 1, key=('mine', b, a)) for a, x in kit.items() if x > 0]
         title('PARTS TO BUILD IT', size=10)
-        if free: tell(row(), 'Building is free in this world.', OK); return set()
+        if F.sloops: cost['WAT1'] += F.sloops        # they go in the machines, also where building is free
+        if free: tell(row(), 'Building is free in this world.', OK); cost = Counter({'WAT1': F.sloops})
         for a, x in sorted(((a, x) for a, x in cost.items() if x > 0), key=lambda x: c[x[0]] / x[1]): line(nm(a), c[a], math.ceil(x), key=('factory', a))
-        tell(row(4), 'Belts, splitters, pipes and power lines are not counted.', DIM)
+        if not free: tell(row(4), 'Belts, splitters, pipes and power lines are not counted.', DIM)
         return set()
 
     def plan_power(c):                            # (MW the machines of the plan take that are not built yet, MW all machines need then, MW there is now)
@@ -1580,7 +1602,7 @@ def gui():
                 title('THEN IT GOES TO')
                 for a, x in ways: tell(row(2), f'{nm(a)}: {num(x)} a minute')
                 if len(ways) > 1: tell(row(2), 'Share it with a splitter. When one side is full, the rest goes to the other.', DIM)
-        title('MACHINES', size=10); sloops = 0
+        title('MACHINES', size=10)
         if not boost: tell(row(2), 'Somersloops can go in machines after Production Amplifier in the MAM.', DIM)
         for (i, q, k, b, n), there in zip(rows, F.had):
             m = math.ceil(n - 1e-6); last = n - int(n + 1e-6); f = row(4); tell(f, f'{m} x {I["names"].get(b) or b[6:-2]}', FG if k in can else '#8ab8ea', True)
@@ -1588,10 +1610,10 @@ def gui():
             each_ = I['slots'].get(b[:-2], 0)
             if each_ and boost:
                 small(f, 'Somersloops', lambda i=i: (loops.remove(i) if i in loops else loops.append(i), changed()), i in sloops_on, side='right', padx=(4, 0))
-                if i in sloops_on: sloops += each_ * m; tell(row(), f'Somersloops: {each_ * m}. 2x the parts, 4x the power', '#e58ad8')
+                if i in sloops_on: tell(row(), f'Somersloops: {each_ * m}. 2x the parts, 4x the power', '#e58ad8')
             connect(i, q, k, m)
             if there: tell(row(), 'You have all of them.' if there == m else f'You have {there} of these {m}.', OK if there == m else LEFT)
-        if sloops: tell(row(6), f'Somersloops for this: {sloops}. You have {c["WAT1"]:,}.', OK if c['WAT1'] >= sloops else HOT, True)
+        if F.sloops: tell(row(6), f'Somersloops for this: {F.sloops}. You have {c["WAT1"]:,}.', OK if c['WAT1'] >= F.sloops else HOT, True)      # without those that are in the machines already
         title('RAW MATERIAL', size=10); tops = {x.i: x.top for x in F.raw if x.node}
         if F.shard_ok and tops: small(row(2), '250% with Power Shards', lambda: (shards.__setitem__(0, not shards[0]), changed()), F.fast)
         for x in F.raw:

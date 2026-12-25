@@ -140,6 +140,12 @@ class Routes(unittest.TestCase):
         self.assertAlmostEqual(T.goes_to(b[0], DRIVES['recipes'], ['IronPlateReinforced'])['IronPlate'][0][1], 30)
         one = lambda loops: T.factory({'IronIngot': 60}, DRIVES, std, DRIVES['watts'], loops=loops)[4]; self.assertAlmostEqual(one(['IronIngot']), one(()) * 2)      # half the machines at 4x the power
 
+    def test_somersloops_still_needed(self):
+        rows = T.factory({'IronPlateReinforced': 10}, DRIVES, T.drives.Rater(DRIVES).std, DRIVES['watts'], loops=['IronPlateReinforced', 'IronPlate'])[0]; slots = DRIVES['slots']; left = lambda loops, inside={}: T.sloops_left(rows, slots, loops, inside)
+        i, q, k, b, n = next(x for x in rows if x[0] == 'IronPlateReinforced'); full = slots[b[:-2]] * T.math.ceil(n - 1e-6)
+        self.assertEqual((left([]), left([i])), (0, full)); self.assertGreater(left([i, 'IronPlate']), full)
+        self.assertEqual(left([i], {(b, k): [1]}), full - 1); self.assertEqual(left([i], {(b, k): [9] * 50}), 0); self.assertEqual(left([i], {(b, 'Recipe_Other_C'): [2]}), full)
+
     def test_belts(self):
         self.assertEqual(T.belts(60, 1, 1), (1, 1, 0)); self.assertEqual(T.belts(60, 3, 1), (1, 1, 1)); self.assertEqual(T.belts(90, 5, 2), (1, 2, 4))
         self.assertEqual(T.belts(200, 8, 2), (2, 2, 6)); self.assertEqual(T.belts(270, 9, 6), (1, 3, 8)); self.assertEqual(T.belts(120, 4, 6), (1, 2, 3))

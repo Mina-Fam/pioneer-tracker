@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.34
+
+- BUILDING, MACHINES: the Somersloops for your factory are in the parts list too.
+- Somersloops that are already in the right machines no longer count as still needed.
+
 ## 0.1.33
 
 - New page under BUILDING: GENERATORS. It shows how much power your factory needs, the ways to get it, and for each one the parts to build it: what you have and what is still missing.
