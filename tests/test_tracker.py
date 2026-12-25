@@ -68,12 +68,14 @@ class World(unittest.TestCase):
         for i in std: T.factory({i: 7}, DRIVES, std, DRIVES['watts'])      # every part can be planned
 
     def test_keys(self):
-        d = {'open': 'F8', 'close': 'F8', 'hide': 'F9'}; self.assertEqual([T.good_keys(k) for k in (None, {'hide': 'F8'}, {'open': 'F9', 'hide': 'F9'}, {'open': 'Q'}, 5)], [d] * 5)
+        d = {'open': 'F8', 'close': 'F8', 'hide': 'F9'}; self.assertEqual([T.good_keys(k) for k in (None, {'hide': 'F8'}, {'open': 'F9', 'hide': 'F9'}, {'open': 'Esc'}, {'open': 'Ctrl+'}, {'open': 'Ctrl+Ctrl+A'}, 5)], [d] * 7)
         two = {'open': 'F8', 'close': 'F7', 'hide': 'F9'}; self.assertEqual(T.good_keys(two), two); self.assertEqual(T.good_keys({'open': 'F6', 'hide': 'F10'})['close'], 'F6')
         self.assertEqual(Settings.read(self, {'keys': {'open': 'F7', 'hide': 'F8'}})['keys'], d)      # the standard keys of 0.1.23 make place for the new ones
         self.assertEqual(T.new_keys(d, 'close', 'F7'), two); self.assertEqual(T.new_keys(d, 'hide', 'F8'), {'open': 'F9', 'close': 'F9', 'hide': 'F8'})
-        for a in T.KEYS:                          # whatever is picked, in any order, hide never shares a key
-            for b in T.KEYS:
+        some = ['F6', 'F8', 'F9', 'Q', 'Ctrl+Home', 'Key 219', 'Num Plus']
+        self.assertEqual([T.key_code(k) for k in some[3:]], [(0, 81), (2, 36), (0, 219), (0, 107)]); self.assertEqual(T.key_name('Shift+F8'), 'Shift+F8'); self.assertEqual(len(T.key_name('Ctrl+Key 219')), 6)
+        for a in some:                          # whatever is picked, in any order, hide never shares a key
+            for b in some:
                 for w in ('open', 'close', 'hide'):
                     for v in ('open', 'close', 'hide'): k = T.new_keys(T.new_keys(d, w, a), v, b); self.assertEqual(k[v], b); self.assertEqual(T.good_keys(k), k)
 
@@ -114,6 +116,31 @@ class Routes(unittest.TestCase):
         me, want = (109, 1586, 0), {'Steel Beam': 0}
         stops, _ = route.stops_for(route.load(), set(), want, True); a = route.best_route(stops, want, me, 6000, True)
         self.assertTrue(a['stops']); self.assertLessEqual(a['length'], 6000); self.assertAlmostEqual(a['length'], route.tour_len(me, a['stops'], True))
+
+    def test_somersloops_in_a_factory(self):
+        std = T.drives.Rater(DRIVES).std; f = lambda loops: T.factory({'IronPlateReinforced': 10}, DRIVES, std, DRIVES['watts'], loops=loops); a, b = f(()), f(['IronPlateReinforced'])
+        self.assertAlmostEqual(b[1]['OreIron'], a[1]['OreIron'] / 2); self.assertAlmostEqual(b[0][0][4], a[0][0][4] / 2)      # half the ore, half the machines
+        self.assertAlmostEqual(T.goes_to(b[0], DRIVES['recipes'], ['IronPlateReinforced'])['IronPlate'][0][1], 30)
+        one = lambda loops: T.factory({'IronIngot': 60}, DRIVES, std, DRIVES['watts'], loops=loops)[4]; self.assertAlmostEqual(one(['IronIngot']), one(()) * 2)      # half the machines at 4x the power
+
+    def test_belts(self):
+        self.assertEqual(T.belts(60, 1, 1), (1, 1, 0)); self.assertEqual(T.belts(60, 3, 1), (1, 1, 1)); self.assertEqual(T.belts(90, 5, 2), (1, 2, 4))
+        self.assertEqual(T.belts(200, 8, 2), (2, 2, 6)); self.assertEqual(T.belts(270, 9, 6), (1, 3, 8)); self.assertEqual(T.belts(120, 4, 6), (1, 2, 3))
+        rows = T.factory({'IronPlateReinforced': 10}, DRIVES, T.drives.Rater(DRIVES).std, DRIVES['watts'])[0]; to = T.goes_to(rows, DRIVES['recipes'])
+        self.assertAlmostEqual(dict(to['IronPlate'])['IronPlateReinforced'], 60); self.assertAlmostEqual(sum(x for _, x in to['IronIngot']), next(q for i, q, *_ in rows if i == 'IronIngot'))      # all that is made is used
+
+    def test_ore_plan(self):
+        nodes = [('OreIron', 1, (100, 0, 0)), ('OreIron', 2, (150, 0, 0)), ('OreIron', 0, (900, 0, 0)), ('OreIron', 2, (5000, 0, 0)), ('Coal', 2, (10, 0, 0))]; plan = lambda n: route.ore_plan(nodes, 'OreIron', (0, 0, 0), n, 60)
+        self.assertEqual(plan(100), ([((125, 0, 0), [0, 0, 1])], 0)); self.assertEqual(plan(150), ([((125, 0, 0), [0, 1, 1])], 0))      # the pure one first
+        there, short = plan(200); self.assertEqual([u for _, u in there], [[0, 1, 1], [1, 0, 0]]); self.assertEqual(short, 0)
+        self.assertEqual(plan(1000)[1], 1000 - 180 - 30 - 120); self.assertEqual(route.ore_plan(nodes, 'Stone', (0, 0, 0), 50, 60), ([], 50))
+
+    def test_suggestion(self):
+        left = {'Rotor': 40, 'Motor': 30, 'Iron Plate': 90, 'Wire': 10, 'Somersloop': 9, 'Mercer Sphere': 0, 'Crash Pod': 5}; worth = {'Rotor': 140, 'Motor': 1520, 'Iron Plate': 6, 'Wire': 6}
+        want = T.suggest({'Rotor': 60, 'Motor': 20, 'Iron Plate': 50, 'Wire': 9000}, {'Rotor': 20, 'Iron Plate': 10}, left, worth)
+        self.assertEqual(want, {'Motor': 25, 'Rotor': 50, 'Somersloop': 2, 'Crash Pod': 2})      # the two worth most, nothing the map is out of
+        self.assertEqual(T.suggest({}, {}, {'Rotor': 40}, worth), {})
+        for k, v in want.items(): self.assertIn(v, route.STEPS[k in route.COLLECT])
 
     def test_nearby(self):
         loot = route.load(); pod = next(l for l in loot if l[0] == 'Crash Pod'); near = route.nearby(pod[2], loot, {pod[3]}, {})

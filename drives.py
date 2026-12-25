@@ -42,7 +42,7 @@ def build(groups):
     for k, x in every.items():                    # machines whose power goes up and down: count the most they take
         if k.startswith('Build_') and float(x.get('mEstimatedMaximumPowerConsumption') or 0) > 0: watts[k[:-2]] = float(x['mEstimatedMaximumPowerConsumption'])
     m = re.search(r'Max=([\d.]+)', str(every.get('Desc_Locomotive_C', {}).get('mPowerConsumption'))); watts['Train'] = float(m.group(1)) if m else 110.0
-    slots = {k[:-2]: int(float(x['mProductionShardSlotSize'])) for k, x in every.items() if k.startswith('Build_') and k in MAKERS and float(x.get('mProductionShardSlotSize') or 0) > 0}
+    slots = {k[:-2]: int(float(x.get('mProductionShardSlotSize') or 0)) or 1 for k, x in every.items() if k.startswith('Build_') and k in MAKERS and x.get('mCanChangeProductionBoost') == 'True'}      # the Smelter has 1 slot in the game, its file says 0
     kit, unlock = {}, {}                          # what a building costs, and the recipe that has to be unlocked for it
     for k, x in every.items():
         m = re.search(r'\.Desc_(\w+)_C', x.get('mProduct') or '') if k.startswith('Recipe_') else None; b = m and ('Train' if m.group(1) == 'Locomotive' else 'Build_' + m.group(1))

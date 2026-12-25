@@ -16,10 +16,10 @@ A small see-through window on top of Satisfactory that reads your save and tells
 
 - **Building:** what you have and still need for every Space Elevator phase, HUB tier and MAM tree, down to the basic parts. Click an item to count with a special recipe you unlocked.
 - **Power:** warns you before the breaker trips and when generators run low on fuel, and suggests a fix. The **POWER** page plans ahead: choose what you want to add (a train line, foundries, machines with Somersloops) and it shows the power that takes and the best ways to get it, from where you are and with what you have. The pop-ups can be switched off.
-- **Factory:** choose a part and how many a minute, and it lists the machines, raw material, power and building parts that takes, with the costs of your world. It counts the machines you already have for it.
+- **Factory:** choose a part and how many a minute, and it lists the machines, raw material, power and building parts that takes, with the costs of your world. It counts the machines you already have for it. For every ore it shows the closest free nodes, or you choose which kind of node to count with. **How to connect them** shows the belts, splitters and mergers.
 - **Drives:** which hard drive recipe to pick, and which ones are worth looking for.
 - **Coupons:** what you can put in the AWESOME Sink without missing it later, and what to buy first in the shop.
-- **Routes:** a trip past the loot you want (Somersloops, Mercer Spheres, slugs, crash pods, parts), based on distance, monsters, gas, and how much fits in your inventory. It also shows crash pods on the way, what to pack for them, and what else lies around each stop (parts you need come first), and copies the coordinates.
+- **Routes:** a trip past the loot you want (Somersloops, Mercer Spheres, slugs, crash pods, parts), based on distance, monsters, gas, and how much fits in your inventory. Without picking anything, it suggests a trip for what you need most now. It also shows crash pods on the way, what to pack for them, and what else lies around each stop (parts you need come first), and copies the coordinates.
 - **Build spots:** the best free nodes for oil, coal, geysers and every ore, by distance and amount. Coal next to water comes first. Worlds with changed nodes work too. It also has 10 places for a main base, sorted by popular, scenic, resources or distance.
 
 Worlds with other Game Modes work too: the costs of the Space Elevator, the recipes and the power are read from your save.

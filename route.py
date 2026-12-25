@@ -82,6 +82,20 @@ def build_spots(nodes, kind, me, sort='Best'):
     return sorted(out, key={'Best': lambda x: -x['size'] / (x['far'] + 500), 'Closest': lambda x: x['far'], 'Most': lambda x: (-x['size'], x['far'])}[sort])
 
 
+def ore_plan(nodes, kind, me, amount, each):
+    """Free nodes near me for this much a minute (each = what a normal node gives): ([(position, [impure, normal, pure] to use there)], how much is still short).
+    One place that has it all is best, if it is not much further than the closest one. Otherwise the closest places together, three at most."""
+    spots = build_spots(nodes, kind, me, 'Closest'); near = spots[0]['far'] if spots else 0
+    whole = [x for x in spots if x['size'] * each >= amount - 1e-6 and x['far'] <= max(near * 1.5, near + 400)]
+    out = []
+    for x in whole[:1] or spots[:3]:
+        use = [0, 0, 0]
+        for p in (2, 1, 0):                       # the purest first
+            while use[p] < x['pure'][p] and amount > 1e-6: use[p] += 1; amount -= each * (.5, 1, 2)[p]
+        if any(use): out.append((x['pos'], use))
+    return out, max(0, amount)
+
+
 # places for a main base that players and guides name. Coordinates: gamersdecide.com; the rest also from thegamer.com, bisecthosting.com and two Steam threads (2022-2024)
 # (name, area, x, y, guides that name the area, players who recommend it, view 0-3, what is good, what is not)
 BASES = [('Infinity Pool', 'Crater Lakes', -1000, -300, 2, 0, 3, 'Great view over the lake, water, coal', 'You have to climb up'),

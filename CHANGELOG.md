@@ -1,5 +1,18 @@
 # Changes
 
+## 0.1.25
+
+- FACTORY shows the closest free nodes for every ore, with coordinates, and counts the miners for those. You can also count with impure, normal or pure nodes.
+- FACTORY explains how to connect the machines: how many splitters and mergers, where they go, which belt is fast enough and where the parts go next.
+- FACTORY counts with Somersloops, for each kind of machine you want them in.
+- BASIC CRAFTS is shorter: it shows what you still miss. Ingots, ore and what you have enough of are folded away, and the buttons are bigger.
+- FACTORY can plan ingots and parts you have not unlocked yet.
+- Any key can open, close and hide the tracker, also with Ctrl, Alt or Shift: click the key under Customize and press the new one.
+- ROUTES suggests a route when nothing is picked: the parts you are short of now, plus Somersloops, Mercer Spheres and crash pods.
+- The choices under SECTION are centered.
+- The translations use the names of the game itself for machines, and Traditional Chinese has the right characters.
+- Fixed: FACTORY stopped with an error when a building part costs nothing in your world.
+
 ## 0.1.24
 
 - F8 now opens and closes the tracker, and F9 shows and hides it. Opening and closing can have a key each, under Customize.
