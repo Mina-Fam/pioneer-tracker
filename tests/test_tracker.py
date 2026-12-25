@@ -289,6 +289,11 @@ class Heading(unittest.TestCase):
         self.assertEqual([h((0, 0, 0), (20, 0, 0), l), h(None, (300, 0, 0), l), h((0, 0, 0), (0, -400, 0), l), h(None, (950, 0, 0), l), h(None, (0, 0, 0), [])], [None, None, None, 0, None])
 
 
+class Together(unittest.TestCase):
+    def test_groups(self):
+        p = {'a': (0, 0, 0), 'b': (50, 0, 0), 'c': (100, 0, 90), 'd': (161, 0, 0), 'e': (-900, 5, 0)}; self.assertEqual(T.route.together(p, 60), [['a', 'b', 'c'], ['d'], ['e']]); self.assertEqual(T.route.together(p, 70), [['a', 'b', 'c', 'd'], ['e']]); self.assertEqual(T.route.together({}, 60), [])
+
+
 class Lines(unittest.TestCase):
     """The drawing of a factory: every part made goes somewhere, and no box is on top of another."""
     def test_random_factories(self):

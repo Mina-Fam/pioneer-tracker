@@ -62,11 +62,14 @@ def standing(s):
 
 def together(places, far):
     """[[name]] of what stands closer than far metres to another one of its group, the biggest group first."""
+    cell = {}                                     # only looks at the squares next to it, so thousands of machines are no problem
+    for k, p in places.items(): cell.setdefault((p[0] // far, p[1] // far), []).append(k)
     left, out = set(places), []
-    while left:
-        k = min(left); left.discard(k); group, todo = [k], [k]
+    for k in sorted(places):
+        if k not in left: continue
+        left.discard(k); group, todo = [k], [k]
         while todo:
-            p = places[todo.pop()]; near = [n for n in left if dist(p[:2], places[n][:2]) <= far]; left.difference_update(near); group += near; todo += near
+            p = places[todo.pop()]; near = [n for x in (-1, 0, 1) for y in (-1, 0, 1) for n in cell.get((p[0] // far + x, p[1] // far + y), ()) if n in left and dist(p[:2], places[n][:2]) <= far]; left.difference_update(near); group += near; todo += near
         out.append(sorted(group))
     return sorted(out, key=lambda g: (-len(g), g[0]))
 
