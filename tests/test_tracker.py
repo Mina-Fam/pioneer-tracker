@@ -282,6 +282,13 @@ class Power(unittest.TestCase):
         self.c.update(IronPlateReinforced=9999, Rotor=9999, Cable=9999, CopperSheet=9999); self.assertEqual(order(), ['use', 'coal'])
 
 
+class Heading(unittest.TestCase):
+    def test_which_stop(self):
+        h, l = T.route.heading, [(1000, 0, 0), (0, 1000, 0), (-2000, 0, 0)]
+        self.assertEqual([h((0, 0, 0), (300, 0, 0), l), h((0, 0, 0), (20, 400, 0), l), h((0, 0, 0), (-500, 30, 0), l)], [0, 1, 2])
+        self.assertEqual([h((0, 0, 0), (20, 0, 0), l), h(None, (300, 0, 0), l), h((0, 0, 0), (0, -400, 0), l), h(None, (950, 0, 0), l), h(None, (0, 0, 0), [])], [None, None, None, 0, None])
+
+
 class Lines(unittest.TestCase):
     """The drawing of a factory: every part made goes somewhere, and no box is on top of another."""
     def test_random_factories(self):

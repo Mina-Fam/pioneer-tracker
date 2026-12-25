@@ -349,7 +349,7 @@ def read(path):
             v = amount_after(d, m.end(), b'NumItems')
             if v:
                 c[(m.group(1) or m.group(2)).decode()] += v
-    c.taken, c.seen, c.me = route.look(s, LOOT); c.nodes, c.odd = route.world_nodes(objs, NODES); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs); c.lines = drives.lines(objs); c.places = route.buildings(s); c.looped = looped(objs)
+    c.taken, c.seen, c.me = route.look(s, LOOT); c.nodes, c.odd = route.world_nodes(objs, NODES); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs); c.lines = drives.lines(objs); c.alone, c.stand = drives.running(objs), route.standing(s); c.places = route.buildings(s); c.looped = looped(objs)
     c.boost = boosts(objs); c.paid = Counter(); c.own, c.put, c.trees = set(), {}, set(); c.space, c.parts, c.energy = world_costs(s)
     for name, _, d in objs:
         if name.endswith(b'.SchematicManager'): c.own, c.put = milestones(d)
@@ -2520,7 +2520,7 @@ def gui():
         return set()
 
     def mark(i):
-        t = trip['route']; t['got'].append(i); t['at'] = [*t['stops'][i]['pos'], time.time()]; changed()
+        t = trip['route']; t['got'].append(i); t['at'] = [*t['stops'][i]['pos'], time.time()]; t['to'] = None; changed()
 
     def here(c):                                  # where you are as far as the tracker knows: the stop you marked last, or the last save if that is newer
         a = (trip['route'] or {}).get('at'); return tuple(a[:3]) if isinstance(a, list) and len(a) == 4 and a[3] > (st8['time'] or 0) else c.me
@@ -2533,8 +2533,8 @@ def gui():
         if not l or not me: return False
         i, x = l[0]; p = x['pos']; k = key_name(st8['nextkey']) if st8.get('nextkey') else ''; card.config(bg=BG); mini_map(me, l)
         c_what.config(text=f'{i + 1}. {label(x)}', bg=BG, fg=FG, font=Z(('Segoe UI', 10, 'bold'))); c_way.config(text=route.where(me, p), bg=BG, fg=OR, font=Z(('Segoe UI', 11, 'bold')))
-        c_more.config(text='From your last stop' if me != c.me else 'From your last save', bg=BG, fg=DIM, font=Z(('Segoe UI Semibold', 9)))
-        if k: c_more.config(text=f"Stop {i + 1} of {len(trip['route']['stops'])}. {k}: next stop", bg=BG)
+        c_more.config(text='You are going here' if trip['route'].get('to') else 'From your last stop' if me != c.me else 'From your last save', bg=BG, fg=DIM, font=Z(('Segoe UI Semibold', 9)))
+        if k: c_more.config(text=f"Stop {i + 1} of {len(trip['route']['stops'])}. {k}: done, next stop", bg=BG)
         return True
 
     def mini_map(me, l):                          # a piece of the map with the line from where you were to the next stop, north is up like on the compass
@@ -2562,7 +2562,23 @@ def gui():
         for i, x in enumerate(t['stops']):
             left = [(info[q[2]][0], *info[q[2]][1:2], *info[q[2]][3:]) for q in x['items'] if q[2] not in c.taken and q[2] in info]
             if left and i not in t['got']: todo.append((i, {'pos': x['pos'], 'items': left}))
+        to = t.get('to')                          # the one you are going to comes first
+        if isinstance(to, list) and to: todo.sort(key=lambda x: not any(q[2] == to[0] for q in t['stops'][x[0]]['items']))
         return todo
+
+    def going_to(t, x, by='you'): t['to'] = [x['items'][0][2], by]
+
+    def follow(c):                                # after every save: which stop are you going to?
+        t = trip['route']
+        if not t or not c.me or t.get('saw') == st8['time']: return
+        was, at_ = t.get('was'), t.get('at'); was = at_[:3] if isinstance(at_, list) and len(at_) == 4 and at_[3] > (t.get('saw') or 0) else was if isinstance(was, list) and len(was) == 3 else None
+        t['saw'], t['was'] = st8['time'], list(c.me); l = route_left(c); to = t.get('to') if isinstance(t.get('to'), list) else None
+        if to and not any(q[2] == to[0] for i, _ in l for q in t['stops'][i]['items']): to = t['to'] = None      # looted or skipped
+        if to and to[1] == 'you' or not l: return      # you said so yourself
+        n = route.heading(was, c.me, [x['pos'] for _, x in l]); t['to'] = None
+        if n is not None: going_to(t, t['stops'][l[n][0]], 'seen')
+
+    def go_here(i): t = trip['route']; going_to(t, t['stops'][i]); changed()
 
     def map_copy(c):                              # made again after every new save until the game has loaded one
         todo = [x for _, x in route_left(c)]
@@ -2644,7 +2660,7 @@ def gui():
                 lit = k in on; art = art and st8['atlas'].picture(art)
                 put(make(tk.Button, f, 'art' if art else '', do=lambda k=k: flip_(k), text=text, bg=SEL if lit else BTN, fg=OR if lit else DIM, font=('Segoe UI Semibold', 9), pady=2, padx=4, wraplength=(WIDE - 40) // across - 34, **({'image': art, 'compound': 'left'} if art else {})), 'grid', row=i // across, column=i % across, sticky='nswe', padx=1, pady=1)
         map_open(c, stops); chips([('me', 'Me', None), ('route', f'My route ({len(stops)})' if stops else 'My route', None), ('built', 'My buildings', None), ('bases', 'Good base spots', None)])
-        if stops: x = stops[0]; tell(row(4), f"Next: stop {x[0] + 1}, {label(x[1])}", OR, True); tell(row(), (route.where(here(c), x[1]['pos']) if c.me else '') + f"   {x[1]['pos'][0]:.0f}, {x[1]['pos'][1]:.0f}", DIM)
+        if stops: x = stops[0]; tell(row(4), f"You are going to stop {x[0] + 1}: {label(x[1])}" if trip['route'].get('to') else f"Next: stop {x[0] + 1}, {label(x[1])}", OR, True); tell(row(), (route.where(here(c), x[1]['pos']) if c.me else '') + f"   {x[1]['pos'][0]:.0f}, {x[1]['pos'][1]:.0f}", DIM)
         if stops: small(row(3), 'SMALL MAP', lambda: (st8.update(mini=True), changed()), 'main')
         elif 'route' in on: small(row(4), 'Plan a route', lambda: go(tab='ROUTE'))
         n_ = sum(k in on for k in ORES)
@@ -2829,7 +2845,8 @@ def gui():
         at = me
         for j, (i, x) in enumerate(todo):
             on_the_way(j)
-            f = row(8); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(at, x['pos']), DIM); small(f, 'Skip', lambda i=i: mark(i), side='right', padx=(4, 0)); copy_one(f, x['pos'], f'stop{i}')
+            if not j: put(make(tk.Label, row(8), text='YOU ARE GOING HERE' if t.get('to') else 'NEXT', bg='#fa9549', fg='#0b0d12', font=('Segoe UI', 10, 'bold'), padx=8, pady=1), 'pack', side='left')
+            f = row(8 if j else 2); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(at, x['pos']), DIM); small(f, 'Skip', lambda i=i: mark(i), side='right', padx=(4, 0)); copy_one(f, x['pos'], f'stop{i}'); j and small(f, 'Go here', lambda i=i: go_here(i), side='right', padx=(4, 0))
             n = Counter()
             for q in x['items']: n[q[0]] += q[1]
             was_ = route.slots(bag, space) if space else 0; bag.update(n); more = route.slots(bag, space) - was_ if space else 0
@@ -2863,7 +2880,7 @@ def gui():
         st8['choices'] = options(c, costs, rater.d); st8['recs'] = chosen(st8['choices'], costs, picks, c.boost)
         draw_nav(c)
         start(body)
-        page, done = st8['page'], set(); route_check(c)
+        page, done = st8['page'], set(); follow(c); route_check(c)
         if st8['resume'] and trip['route'] and route_left(c): sloop.grid_remove(); return finish(half_done(c), 'Later keeps it under ROUTES, My route')
         if st8['tab'] == 'ROUTE': sloop.grid_remove(); return finish(pick_page(c) if page == 'Pick' else spots_page(c) if page == 'Spots' else stops_page(c), 'Straight line distances, from where you were at the last save')
         if st8['tab'] == 'MAP': sloop.grid_remove(); return finish(map_page(c), 'Read from your game and your last save')

@@ -80,13 +80,20 @@ def waiting(objs):
 def lines(objs):
     """{(machine, recipe set in it): machines at normal speed}: overclocked ones and Somersloops count for more. Paused machines are left out."""
     out = Counter()
+    for b, k, n in running(objs).values(): out[b, k] += n
+    return out
+
+
+def running(objs):
+    """{name of the machine: (machine, recipe set in it, how many at normal speed it counts for)}."""
+    out = {}
     def num(d, key):
         i = d.find(b'\0' + key + b'\0'); j = d.find(b'\x04\0\0\0\0', i, i + 90) if i >= 0 else -1; v = struct.unpack_from('<f', d, j + 5)[0] if j > 0 else 1; return v if 0 < v < 10 else 1
     for n, a, d in objs:
         i = n.rfind(b'.Build_')
         if i < 0 or not a or b'\0mIsProductionPaused\0' in d: continue
         b = re.sub(r'_\d+$', '', n[i + 1:].decode('latin1')); m = re.search(rb'mCurrentRecipe\0.{0,120}?\.(Recipe_\w+_C)\0', d, re.S) if b in MAKERS else None
-        if m: out[b, m.group(1).decode()] += num(d, b'mPendingPotential') * num(d, b'mPendingProductionBoost')
+        if m: out[re.search(r'Build_\w+$', n.decode('latin1')).group()] = b, m.group(1).decode(), num(d, b'mPendingPotential') * num(d, b'mPendingProductionBoost')
     return out
 
 

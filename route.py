@@ -39,6 +39,38 @@ def buildings(s):
     return out
 
 
+def heading(before, now, stops):
+    """Which of these places the player is going to, from where they were and where they are: its number in the list, or None if it is not clear."""
+    flat = lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1]); d = [flat(now, p) for p in stops]
+    if not d: return None
+    if min(d) < 120: return d.index(min(d))       # there already
+    moved = flat(before, now) if before else 0
+    if moved < 60: return None
+    good = [n for n, p in enumerate(stops) if (flat(before, p) - d[n]) / moved > .75]      # most of the way went towards it
+    return min(good, key=lambda n: d[n]) if good else None
+
+
+def standing(s):
+    """{name of the machine: position in metres} of everything that makes parts in an unpacked save."""
+    out = {}
+    for m in re.finditer(rb'Persistent_Level\0....Persistent_Level:PersistentLevel\.(Build_\w+?_C_\d+)\0', s, re.S):
+        if m.end() + 36 <= len(s) and re.match(KINDS[3][1], m.group(1)[6:].decode()):
+            p = tuple(v / 100 for v in struct.unpack_from('<3f', s, m.end() + 24))
+            if all(abs(v) < 6000 for v in p) and any(p): out[m.group(1).decode()] = p
+    return out
+
+
+def together(places, far):
+    """[[name]] of what stands closer than far metres to another one of its group, the biggest group first."""
+    left, out = set(places), []
+    while left:
+        k = min(left); left.discard(k); group, todo = [k], [k]
+        while todo:
+            p = places[todo.pop()]; near = [n for n in left if dist(p[:2], places[n][:2]) <= far]; left.difference_update(near); group += near; todo += near
+        out.append(sorted(group))
+    return sorted(out, key=lambda g: (-len(g), g[0]))
+
+
 dist = math.dist
 
 
