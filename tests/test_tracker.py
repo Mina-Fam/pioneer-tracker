@@ -182,6 +182,14 @@ class Power(unittest.TestCase):
         self.assertNotIn('coal', [x[0] for x in T.power_fix(self.c, self.facts)]); self.c.own.add('Schematic_3-1_C')
         coal = next(x for x in T.power_fix(self.c, self.facts) if x[0] == 'coal'); self.assertIn('Closest coal next to water: -1106, -514', coal[2])
 
+    def test_enough_for_now_still_shows_what_lasts(self):
+        self.c.own.add('Schematic_3-1_C'); l = T.power_fix(self.c, {**self.facts, 'dry': [30] * 20, 'all': 20}); kinds = [x[0] for x in l]
+        self.assertEqual(kinds[0], 'use'); self.assertIn('coal', kinds); self.assertNotIn('burn', kinds); self.assertEqual(l[T.lasting(l)][0], 'coal')
+        self.assertIsNone(T.lasting(T.power_fix(self.c, {**self.facts, 'dry': [30]})))
+
+    def test_pipes(self):
+        self.assertEqual(T.pipes(300, 9, 1), (1, 1)); self.assertEqual(T.pipes(301, 9, 1), (2, 1)); self.assertEqual(T.pipes(301, 9, 2), (1, 2)); self.assertEqual(T.pipes(1300, 9, 2), (3, 2)); self.assertEqual(T.pipes(900, 1, 1), (1, 1))
+
     def test_first_what_you_can_do_now(self):
         self.c.own.add('Schematic_3-1_C'); order = lambda: [x[0] for x in T.power_fix(self.c, {**self.facts, 'dry': [30]})]
         self.c.update(IronPlate=9999, IronRod=9999, Wire=9999); self.assertEqual(order(), ['use', 'burn', 'coal'])

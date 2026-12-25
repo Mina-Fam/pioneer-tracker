@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, lang, route, subprocess
 
-VERSION = '0.1.30'
+VERSION = '0.1.31'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -920,6 +920,12 @@ def factory(want, data, std, watts, energy=1, picks={}, loops=()):
 
 
 BELTS = [60, 120, 270, 480, 780, 1200]            # what belts Mk.1 to Mk.6 move in a minute
+PIPES = [300, 600]                                # and pipes Mk.1 and Mk.2
+
+
+def pipes(rate, machines, best):
+    """(how many pipes, which Mk.)"""
+    n = min(max(1, math.ceil(rate / PIPES[best - 1] - 1e-6)), max(1, machines)); return n, next((i for i, v in enumerate(PIPES[:best], 1) if v * n >= rate - 1e-6), best)
 
 
 def belts(rate, machines, best):
@@ -945,7 +951,7 @@ def adding(c, adds):
 
 def power_fix(c, facts):
     """[(kind, short text, explanation, {part still missing: amount})]: ways to stop the breaker from tripping, for what this player has unlocked and stored."""
-    made, most, users = facts['made'], facts['most'], facts['users']; gap = most - made; out = []
+    made, most, users = facts['made'], facts['most'], facts['users']; gap = most - made; out, last = [], False
     if gap <= 0: return out
     can, me, nodes = unlocked(c), getattr(c, 'me', None), getattr(c, 'nodes', None) or []; c.spots = {}; K = POWER_INFO['kit']; W = POWER_INFO['watts']
 
@@ -964,10 +970,10 @@ def power_fix(c, facts):
         if hub_dry: text = (text + ', and ' if text else '') + f'fuel the {hub_dry} in the HUB'
         why = ' '.join(x for x in (f'{len(loose)} have no power line.' if loose else '', f'{fuel - hub_dry} have no fuel.' if fuel > hub_dry else '', f'The {hub} in your HUB count too: 20 MW each, and they burn less.' if hub else '') if x)
         add('use', text[0].upper() + text[1:], why + f' All together that gives {made + more:.0f} MW' + (f', enough for the {most} you need.' if more >= gap else f', still {gap - more:.0f} short of the {most} you need.'), {})
-        if more >= gap: gap = 0
+        if more >= gap: last = True               # enough for now. What runs by itself is shown too, big enough to do without them
         else: gap -= more
     P, E = POWER_INFO['makes_power'], POWER_INFO['energy']; burn, coal, fuel = (P['Build_Generator' + k] for k in ('Biomass_Automated', 'Coal', 'Fuel')); wet = coal * 60 * POWER_INFO['water']['Build_GeneratorCoal'] / 1000; pump = POWER_INFO['watts']['Build_WaterPump'] * c.energy
-    n = math.ceil(gap / burn); n and add('burn', f'{n} more Biomass Burner' + 's' * (n > 1), f'Adds {n * burn:.0f} MW. Quick to place, but you have to keep feeding them: {n * burn * 60 / E["Biofuel"]:.0f} Solid Biofuel a minute at full use.', many(K['Build_GeneratorBiomass_Automated'], n))
+    n = 0 if last else math.ceil(gap / burn); n and add('burn', f'{n} more Biomass Burner' + 's' * (n > 1), f'Adds {n * burn:.0f} MW. Quick to place, but you have to keep feeding them: {n * burn * 60 / E["Biofuel"]:.0f} Solid Biofuel a minute at full use.', many(K['Build_GeneratorBiomass_Automated'], n))
     if gap and 'Recipe_GeneratorCoal_C' in can:
         mk = 3 if 'Recipe_MinerMk3_C' in can else 2 if 'Recipe_MinerMk2_C' in can else 1; each = 60 * 2 ** (mk - 1); eat = coal * 60 / E['Coal']; dig = W[f'Build_MinerMk{mk}'] * c.energy
         for n in range(1, 10000):
@@ -996,7 +1002,19 @@ def power_fix(c, facts):
         add('slow', f'Slow the {name} down to {int(to * 100)}%', f'Builds nothing. It is at {speed * 100:.0f}% now and takes {mw:.0f} of the {most} MW.', {})
     elif made > 0:
         add('slow', f'Slow every machine down to {int((made / most) ** (1 / 1.321929) * 100)}% of its speed now', f'Builds nothing, but everything takes longer. Only switching off the {name} is ' + ('enough too.' if made >= rest else f'not enough: the others need {rest:.0f} MW.'), {})
+    if last: out.insert(1, out.pop())             # both build nothing, so they stand together
     return out
+
+
+def lasting(ways):
+    """The first way that runs by itself, when starting what stands there is already enough. Else None."""
+    return next((i for i, x in enumerate(ways) if x[0] not in ('use', 'slow')), None) if ways and ways[0][0] == 'use' and 'short' not in ways[0][2] else None
+
+
+def locked_power(can):
+    """What makes power but is not unlocked yet."""
+    return [t for r, t in (('Coal', 'Coal Power (Tier 3)'), ('Fuel', 'Fuel Generators (Tier 5 or 6)'), ('GeoThermal', 'Geothermal Generator (MAM, Caterium)'), ('Nuclear', 'Nuclear Power (Tier 8)')) if f'Recipe_Generator{r}_C' not in can]
+
 
 
 def biofuel(c, costs, data):
@@ -1270,15 +1288,16 @@ def gui():
         else: tell(row(), f'You have enough. {-gap:,} MW is left' + (' after this.' if l else '.'), OK); st8['next'] = [('Power left', f'{-gap:,} MW')]
         ways = power_fix(c, {'dry': [], 'loose': [], 'hub': 0, 'all': 0, **facts, 'made': made, 'most': plan, 'users': [] if l or gap <= 0 else facts.get('users', [])})
         title('HOW TO GET IT, BEST FIRST' if gap > 0 else 'IF YOU WANT 100 MW MORE, BEST FIRST', size=10); short = bool(ways) and ways[0][0] == 'use' and 'short' in ways[0][2]
+        self_ = lasting(ways)
         for i, (kind, text, why, miss) in enumerate(ways):
+            if i == self_: tell(row(8), 'Or something that runs by itself:', OR)
             f = row(6); at = getattr(c, 'spots', {}).get({'coal': 'Coal', 'fuel': 'LiquidOil', 'geyser': 'Geyser'}.get(kind))
             if at: copy_one(f, at, 'power' + kind)
             tell(f, f'{i + 1}.  {text}', OK if not miss else FG, True, **({} if not at else {})); tell(row(), why, DIM)
             if miss: tell(row(), 'Still to make: ' + ', '.join(f'{math.ceil(n):,} {costs["names"].get(k, k)}' for k, n in miss.items()), LEFT)
             elif kind not in ('use', 'slow'): tell(row(), 'Building is free in this world.' if getattr(c, 'free', False) else 'You have all the parts.', OK)
             if not i and short and len(ways) > 1: tell(row(4), 'And then one of these:', OR)
-        later = next((t for k, t in (('Build_GeneratorCoal', 'Coal Power (Tier 3)'), ('Build_GeneratorFuel', 'Fuel Generators (Tier 5 or 6)'), ('Build_GeneratorNuclear', 'Nuclear Power (Tier 8)')) if I['unlock'].get(k) not in can), None)
-        if later: tell(row(6), f'Later: {later}.', '#8ab8ea')
+        for n, x in enumerate(locked_power(can)): tell(row(1 if n else 6), f'Later: {x}.', '#8ab8ea')
         title('POWER POP-UPS AND SOUNDS', size=10); pop_switch()
         return set()
 
@@ -1294,7 +1313,7 @@ def gui():
             x = types.SimpleNamespace(i=i, q=q, b=b, what=what, m=0, node=bool(b) and i != 'Water', top=None); raw.append(x)
             if i == 'Water': x.m = math.ceil(q / each - 1e-6); mw += x.m * I['watts'].get(b, 0) * c.energy
             if x.node:
-                x.how = ores.get(i) if c.me else ores.get(i, 'Normal'); x.most = (600 if 'Recipe_PipelineMK2_C' in can else 300) if i == 'LiquidOil' else BELTS[best - 1]
+                x.how = ores.get(i) if c.me else ores.get(i, 'Normal'); x.most = PIPES['Recipe_PipelineMK2_C' in can] if i == 'LiquidOil' else BELTS[best - 1]
                 full = [each * a * (2.5 if fast else 1) for a in (.5, 1, 2)]; x.rates = [min(a, x.most) for a in full]; x.held = x.rates != full
                 free = [sum(n[0] == i and n[1] == k for n in c.nodes) for k in range(3)]; free = [a if not x.how or PURITY[k] == x.how else 0 for k, a in enumerate(free)]; x.room = sum(free)      # as they are in this world
                 x.count = min(node_n[i], x.room) if i in node_n and x.room else None; x.there = []
@@ -1356,22 +1375,32 @@ def gui():
         F = factory_sum(c); rows, extra, other, mw, best = F.rows, F.extra, F.other, F.mw, F.best; to = goes_to(rows, D['recipes'], sloops_on)
         def connect(i, q, k, m):                  # belts, splitters and mergers for one kind of machine
             R = D['recipes'][k]; made = next(x for a, x in R['out'] if a == i) * (1 + (i in sloops_on)); ways = to.get(i, [])
-            if m < 2 and len(ways) < 2 or not unfold(('join', i), 'How to connect them', DIM): return
+            if m < 2 and len(ways) < 2 and i not in wet and not any(a in wet for a, _ in R['in']) or not unfold(('join', i), 'How to connect them', DIM): return
             def belt(rate, what): n, mk_, s = belts(rate, m, best); tell(row(), (f'Belt: Mk.{mk_}' if n == 1 else f'Belts: {n} x Mk.{mk_}') + (f'   {what}: {s}' if s else ''), OK); return n
             if 'Recipe_ConveyorAttachmentSplitter_C' not in can: tell(row(4), 'Splitters and mergers come with Logistics in Tier 1.', HOT)
-            title('GOES IN'); most = 1
+            def pipe(rate): n, mk_ = pipes(rate, m, 2 if 'Recipe_PipelineMK2_C' in can else 1); tell(row(), f'Pipe: Mk.{mk_}' if n == 1 else f'Pipes: {n} x Mk.{mk_}', '#8ab8ea'); return n
+            title('GOES IN'); most = out_ = flow_ = 0; wet_ = i in wet or any(a in wet for a, _ in R['in'])
             for a, x in R['in']:
                 rate = x * q / made; tell(row(2), f'{num(rate)} {nm(a)} a minute')
-                if a in wet: tell(row(), 'Comes through pipes, those need no splitters.', '#8ab8ea')
+                if a in wet: flow_ = max(flow_, pipe(rate))
                 else: most = max(most, belt(rate, 'Splitters'))
             title('COMES OUT'); tell(row(2), f'{num(q)} {nm(i)} a minute')
-            if i in wet: tell(row(), 'Comes through pipes, those need no splitters.', '#8ab8ea')
-            else: most = max(most, belt(q, 'Mergers'))
+            if i in wet: flow_ = max(flow_, pipe(q))
+            else: out_ = belt(q, 'Mergers')
+            if m > 1 or wet_: title('HOW')
+            if m > 1 and max(most, out_) > 2: tell(row(2), 'One belt is not fast enough, so make separate rows with a belt each.', OR)
+            elif m > 1:
+                if most == 2: tell(row(2), 'One belt is not fast enough, so feed the row from both ends with a belt each.', OR)
+                if out_ == 2: tell(row(2), 'One belt is not enough for what comes out, so let half go out to each side.', OR)
             if m > 1:
-                title('HOW')
-                if most > 1: tell(row(2), 'One belt is not fast enough, so make separate rows with a belt each.', OR)
-                if m <= 3: tell(row(2), 'Put the splitter in front of the machines: each of its exits feeds one. Put the merger behind them: it joins up to 3 belts.')
-                else: tell(row(2), 'Run the belt along the whole row. Put a splitter in front of every machine but the last, that one gets the end of the belt.'); tell(row(2), 'Behind the row do the same with mergers, so everything comes out on one belt.'); tell(row(2), 'The first machines fill up first. After a few minutes they all run.', DIM)
+                if most: tell(row(2), 'Put the splitter in front of the machines: each of its exits feeds one.' if m <= 3 else 'Run the belt along the whole row. Put a splitter in front of every machine but the last, that one gets the end of the belt.')
+                if out_: tell(row(2), 'Behind the row do the same with mergers, so everything comes out on one belt.' if m > 3 and out_ == 1 else 'Put the merger behind them: it joins up to 3 belts.')
+                if most and m > 3: tell(row(2), 'The first machines fill up first. After a few minutes they all run.', DIM)
+            if most: tell(row(2), 'Every belt and lift on the way has to be this fast, or the last machines get too little.', DIM)
+            if wet_:
+                if flow_ > 1: tell(row(2), 'One pipe is not enough, so ' + ('feed the row from both ends with a pipe each.' if flow_ == 2 else 'make separate rows with a pipe each.'), OR)
+                if m > 1: tell(row(2), 'Run the pipe along the whole row and connect every machine to it.')
+                tell(row(2), 'Let the pipes fill up before you switch the machines on.'); tell(row(2), 'Liquids rise 10 m by themselves, higher they need a pump (Mk.1 lifts 20 m, Mk.2 50 m).', DIM)
             if ways:
                 title('THEN IT GOES TO')
                 for a, x in ways: tell(row(2), f'{nm(a)}: {num(x)} a minute')
@@ -1491,7 +1520,7 @@ def gui():
         title('WHAT TO SHOW'); pick(names, 3, lambda k: names[k] not in look['hide'], lambda k: relook(hide=[x for x in look['hide'] if x != names[k]] + ([] if names[k] in look['hide'] else [names[k]])))
         title('KEYS')
         for w, text in (('hide', 'Show or hide'), ('open', 'Open'), ('close', 'Close')):
-            f = row(3); tell(f, text); on = st8.get('choose') == w; small(f, 'Press a key...' if on else key_name(cfg['keys'][w]), lambda w=w: choose(w), 'main' if on else False, side='right', padx=(4, 0))
+            f = row(3); tell(f, text); on = st8.get('choose') == w; on and tell(f, 'Press a key...', OR); small(f, key_name(cfg['keys'][w]), lambda w=w: choose(w), 'main' if on else False, side='right', padx=(4, 0))
         tell(row(2), 'Click a key, then press the new one. Any key works, also with Ctrl, Alt or Shift. Esc stops.', DIM)
         if st8.get('key_note'): tell(row(2), st8['key_note'], OR)
         tell(row(2), 'Open or close works when Steam starts the tracker with the game.', DIM)
@@ -1765,9 +1794,12 @@ def gui():
         def flip_(): st8['fix'] = not on; changed()
         put(make(tk.Button, nav, do=flip_, text=('\u25be  ' if on else '\u25b8  ') + 'FIX: ' + l[0][1], bg=SEL if on else BTN, fg=OR, font=('Segoe UI', 10, 'bold'), pady=4, padx=8, anchor='w', justify='left', wraplength=WIDE - 30), 'pack', fill='x', pady=(0, 4))
         if not on: return
+        self_ = lasting(l)
         for i, (kind, text, why, miss) in enumerate(l):
-            say(('BEST FOR YOU:  ' if not i else 'And then:  ' if i == 1 and l[0][0] == 'use' and 'short' in l[0][2] else 'Or:  ') + text, OK if not i else FG, True)
-            say(why + ('  Still to make: ' + ', '.join(f'{num(n)} {costs["names"].get(k, k)}' for k, n in miss.items()) + '.' if miss else ('  Building is free in this world.' if getattr(c, 'free', False) else '  You have all the parts.') if kind not in ('slow', 'use') else ''), DIM, pady=(0, 3))
+            if i == self_: say('Or something that runs by itself:', OR, True, pady=(4, 0))
+            say(('BEST FOR YOU:  ' if not i else '' if i == self_ else 'And then:  ' if i == 1 and l[0][0] == 'use' and 'short' in l[0][2] else 'Or:  ') + text, OK if not i else FG, True)
+            say(why + ('  Still to make: ' + ', '.join(f'{math.ceil(n):,} {costs["names"].get(k, k)}' for k, n in miss.items()) + '.' if miss else ('  Building is free in this world.' if getattr(c, 'free', False) else '  You have all the parts.') if kind not in ('slow', 'use') else ''), DIM, pady=(0, 3))
+        for x in locked_power(unlocked(c)): say(f'Later: {x}.', '#8ab8ea')
         where = next((k for f, k in (('fuel', 'LiquidOil'), ('coal', 'Coal')) if any(x[0] == f for x in l)), None)
         if where and 'ROUTE' not in look['hide']: put(make(tk.Button, nav, do=lambda: (spot.update(kind=where), st8.update(tab='ROUTE'), go('Spots')), text='BEST PLACE TO BUILD IT', bg=BTN, fg=OR, font=('Segoe UI Semibold', 10), pady=2), 'pack', fill='x', pady=(2, 4))
         say(('Then pull the lever at a generator or power pole to switch the power back on.' if c.trip else 'Counted for all machines running at the same time.') + '  First what you can do now, with what you have. More under POWER.', DIM, pady=(0, 5))
@@ -1775,9 +1807,11 @@ def gui():
     def draw_nav(c):
         start(nav)
         if c.fix: fix_box(c)
-        made, used = biofuel(c, costs, rater.d) if c.dry else (0, [])      # burners without fuel: what is in store for them
+        ready = c['Biofuel'] if c.dry else 0; empty = sum(x in (20, 30) for x in c.watt.get('dry', []))      # burners without fuel: what is in store for them
+        if ready: put(make(tk.Label, nav, text=f'You already have {ready:,} Solid Biofuel. Put it in your empty generators.', glue=1, fg=OK, font=('Segoe UI Semibold', 9), justify='left', anchor='w', wraplength=WIDE - 24), 'pack', fill='x', pady=(0, 5))
+        made, used = biofuel(c, costs, rater.d) if c.dry and ready < 200 * empty else (0, [])      # a burner holds 200
         if made: put(make(tk.Label, nav, text=f'You can make {made:,} Solid Biofuel from what you have: ' + ', '.join(f'{n:,} {costs["names"].get(i, i)}' for n, i in used) + '.', glue=1, fg=OR, font=('Segoe UI Semibold', 9), justify='left', anchor='w', wraplength=WIDE - 24), 'pack', fill='x', pady=(0, 5))
-        n_top = [x for x in ('DRIVES', 'ROUTE', 'WATT', 'PLAN', 'SINK') if x not in look['hide']]; top = put(make(tk.Frame, nav), 'pack', fill='x'); columns(top, 1)
+        n_top = [x for x in ('PLAN', 'WATT', 'ROUTE', 'DRIVES', 'SINK') if x not in look['hide']]; top = put(make(tk.Frame, nav), 'pack', fill='x'); columns(top, 1)
         def button(where, text, on, cmd, row, col, big, done=False):
             bg, fg = (SEL, OR) if on else (BTN, OK if done else DIM)
             put(make(tk.Button, where, do=cmd, text=text, bg=bg, fg=fg, font=('Segoe UI', 11 if big else 10, 'bold'), pady=4 if big else 2), 'grid', row=row, column=col, sticky='we', padx=1, pady=1)
@@ -1788,7 +1822,7 @@ def gui():
         button(top, ('SECTION' if st8['menu'] or not st8['picked'] else name) + ('  \u25b4' if st8['menu'] else '  \u25be'), True, menu_, 0, 0, True)
         if st8['menu']:                           # dropped down: the choices, it closes when one is picked
             first = cfg.get('build') if cfg.get('build') and cfg.get('build') not in look['hide'] else 'PHASES'
-            for i, (text, t) in enumerate([('BUILDING', first)] + [({'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'SINK': 'COUPONS'}.get(t, t), t) for t in n_top]):
+            for i, (text, t) in enumerate([('WELCOME', 'HELP'), ('BUILDING', first)] + [({'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'SINK': 'COUPONS'}.get(t, t), t) for t in n_top]):
                 put(make(tk.Button, top, do=lambda t=t: go(tab=t), text=text, bg=BTN, fg=OR if text == name and st8['picked'] else FG, font=('Segoe UI Semibold', 10), pady=3), 'grid', row=i + 1, column=0, sticky='we', padx=18, pady=1)
         if st8['tab'] in ('LOOK', 'WATT', 'PLAN', 'HELP') or not st8['picked']: return end(nav)
         if building:

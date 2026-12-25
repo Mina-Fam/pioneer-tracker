@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.31
+
+- FACTORY, How to connect them: liquids are in it now. How many pipes and which Mk., when a pump is needed, and to let the pipes fill up first.
+- When one belt or pipe is too slow, it says to feed the row from both ends.
+- FIX also shows what runs by itself when fuelling your generators is enough for now: coal, oil, geysers and uranium, and what is not unlocked yet.
+- FIX no longer stops halfway when parts for a generator are missing.
+- When you already have Solid Biofuel in store, it says so, instead of telling you to make more.
+- Customize, KEYS: the button no longer jumps to the left while it waits for your new key.
+- The SECTION list has WELCOME at the top and a new order: Building, Factory, Power, Routes, Drives, Coupons.
+
 ## 0.1.30
 
 - New languages: Arabic, Persian, Hebrew, Hindi, Thai, Latvian, Lithuanian and Esperanto. That makes 43 with English.
