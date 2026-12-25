@@ -1237,6 +1237,7 @@ def gui():
     trip = {'want': {}, 'km': 3, 'back': True, 'nogas': True, 'norad': False, 'foes': 3, 'space': 'now', 'pods': True, 'route': None, **(cfg.get('trip') or {})}
     routes = cfg.get('routes') or {'done': [], 'half': []}; worlds = cfg.get('worlds') or {}      # finished routes (short), and the ones that were stopped halfway (whole)
     chart = cfg.get('map') or {}; chart = {'on': [x for x in chart['on'] if isinstance(x, str)] if isinstance(chart.get('on'), list) else ['me', 'route'], 'at': chart.get('at'), 'wide': chart['wide'] if type(chart.get('wide')) is int else 720, 'high': chart['high'] if type(chart.get('high')) is int else None}      # the map: what is on it, where you look, how big the tracker is there
+    sinks = {k: v for k, v in (cfg.get('sinks') if isinstance(cfg.get('sinks'), dict) else {}).items() if type(v) in (int, float) and 0 < v < 1e5 and k in costs['points']}      # the coupon calculator: {part: a minute}
     totals = set()                                # the page where the total is open; closes when you leave it
     st8['tab'] = next(t for t, v in tabs.items() if st8['page'] in v)
     if st8['tab'] in look['hide'] + ['LOOK']: st8['tab'], st8['page'] = 'PHASES', 'Phase 2'
@@ -1262,6 +1263,7 @@ def gui():
     box = tk.Canvas(r, bg=BG, highlightthickness=0, width=WIDE, height=100); box.grid(row=4, column=0, sticky='w')
     body = tk.Frame(box, bg=BG); inner = box.create_window(0, 0, window=body, anchor='nw', width=WIDE - 12); body.columnconfigure(0, weight=1)
     hint = tk.Label(r, text='', bg=BG, fg=DIM, font=('Segoe UI Semibold', 9)); hint.grid(row=6, column=0, sticky='w', padx=(16, 0))
+    gap = tk.Frame(r, height=16, width=1)         # room for the corners when the bottom line is off
     dbl = tk.BooleanVar(value=bool(cfg.get('double')))
     sloop = tk.Button(r, relief='flat', bd=0, font=('Segoe UI', 11, 'bold'), pady=4, cursor='hand2', command=lambda: (dbl.set(not dbl.get()), changed()))
 
@@ -1805,7 +1807,7 @@ def gui():
         return {'factory': making, 'todo': todo, 'adds': adds, 'ores': ores, 'nodes': node_n, 'picks': picks, 'want': trip['want'], 'loops': loops, 'shards': shards[0], 'zero': bool(st8.get('zero')), 'gen': st8.get('gen')}
 
     def remember():
-        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes, 'plan': planned()}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': (st8.get('slim') or (WIDE,))[0], 'tall': TALL, 'high': (st8.get('slim') or (0, HIGH))[1], 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'ores': ores, 'nodes': node_n, 'shards': shards[0], 'loops': loops, 'hotkeys': cfg['keys'], 'next': cfg.get('next'), 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look, 'map': {**chart, **({'wide': WIDE, 'high': HIGH} if st8.get('slim') else {})}})
+        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes, 'plan': planned()}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': (st8.get('slim') or (WIDE,))[0], 'tall': TALL, 'high': (st8.get('slim') or (0, HIGH))[1], 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'ores': ores, 'nodes': node_n, 'shards': shards[0], 'loops': loops, 'hotkeys': cfg['keys'], 'sinks': sinks, 'next': cfg.get('next'), 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look, 'map': {**chart, **({'wide': WIDE, 'high': HIGH} if st8.get('slim') else {})}})
         except OSError: pass
 
     def changed():                                # another page or plan: new list, no announcements
@@ -2124,7 +2126,7 @@ def gui():
         if st8.get('slim'): a = st8['atlas'].f; a.grid_remove() if mini else (box.grid(row=5), a.grid(row=4, column=0, sticky='we', pady=(2, 4)))
         for x in (nav, box, hint): x.grid_remove() if mini or x is hint and 'HINT' in look['hide'] else x.grid()
         pwl.grid_remove() if 'POWER' in look['hide'] and pwl.cget('bg') == GOOD or 'POWER' in look['hide'] and not mini and not news.winfo_manager() else pwl.grid()
-        r.config(pady=8 if mini or 'HINT' not in look['hide'] else 14); start(strip)
+        gap.grid_remove() if mini or 'HINT' not in look['hide'] else gap.grid(row=7, column=0); gap.config(bg=BG); start(strip)
         if not mini: end(strip); strip.grid_remove(); card.grid_remove(); return
         sloop.grid_remove()
         if st8['data'] and arrow(st8['data'][0]): end(strip); strip.grid_remove(); card.grid(row=3, column=0, sticky='we', pady=(2, 4)); return
@@ -2222,10 +2224,10 @@ def gui():
     def pad_of(k):                                # number buttons: the tracker never takes the keyboard away from the game
         if st8.get('pad') != k: return
         def press(t):
-            now = st8.get('typed') or ''; st8['typed'] = now[:-1] if t == '\u232b' else (now + t).lstrip('0')[:3 if k == 'km' else 5]; n = int(st8['typed'] or 0); trip.update(km=n) if k == 'km' else trip['want'].update({k: n}); changed()
+            now = st8.get('typed') or ''; st8['typed'] = now[:-1] if t == '\u232b' else (now + t).lstrip('0')[:3 if k == 'km' else 5]; n = int(st8['typed'] or 0); trip.update(km=n) if k == 'km' else sinks.update({k[1]: n or 1}) if isinstance(k, tuple) else trip['want'].update({k: n}); changed()
         f = row(2, 'grid'); columns(f, 6)
         for n, t in enumerate(('1', '2', '3', '4', '5', '\u232b', '6', '7', '8', '9', '0', 'OK')): put(make(tk.Button, f, do=(lambda: pad_(k)) if t == 'OK' else lambda t=t: press(t), text=t, bg=MAIN if t == 'OK' else BTN, fg='#ffffff' if t == 'OK' else FG, font=('Segoe UI', 11, 'bold'), pady=3), 'grid', row=n // 6, column=n % 6, sticky='we', padx=1, pady=1)
-        tell(row(), 'Nothing typed means no limit.' if k == 'km' else 'Nothing typed means all of them.', DIM)
+        if not isinstance(k, tuple): tell(row(), 'Nothing typed means no limit.' if k == 'km' else 'Nothing typed means all of them.', DIM)
 
     def pick_page(c):
         st8['title'] = 'Open to pick your loot'; think(c)
@@ -2296,6 +2298,28 @@ def gui():
         tell(row(), f'Next one in {more:,} points. Made so far: {n} with parts, {n2} with DNA.'); tell(row(), f'Next one with DNA capsules in {more2:,} points.', DIM)
         l = sinkable(c, costs, st8['recs']); safe, keep = [x for x in l if not x[3]], [x for x in l if x[3]]; total = sum(q * p for _, q, p, _ in safe); gain = coupon_state(c.sunk[0] + total)[0] - n
         st8['next'] = [(f'{q:,} {nm(i)}', f'{q * p:,} points') for i, q, p, _ in safe[:3]]
+        spare = {i: q for i, q in drives.balance(getattr(c, 'lines', {}), rater.d['recipes'], set(rater.d['raw']))[0].items() if costs['points'].get(i, 0) > 0 and i not in costs['fluid']}      # what the machines have left over, a minute
+        title('COUPON CALCULATOR', size=10); tell(row(), 'What goes into your sink every minute?', DIM); num = lambda x: f'{round(x, 1):,g}'
+        def more_(i, v): q = sinks[i] + v; sinks.pop(i) if q <= 0 else sinks.update({i: min(99999, q)}); changed()
+        for i, q in list(sinks.items()):
+            f = row(4); small(f, '\u2715', lambda i=i: (sinks.pop(i), changed())); [small(f, t, lambda i=i, v=v: more_(i, v), side='right', padx=(4, 0)) for t, v in (('+10', 10), ('+', 1), ('\u2212', -1), ('\u221210', -10))]; small(f, num(q), lambda i=i: pad_(('sink', i)), int(st8.get('pad') == ('sink', i))); tell(f, nm(i)); pad_of(('sink', i)); tell(row(), f"{costs['points'][i]:,} points each, {q * costs['points'][i]:,.0f} a minute", DIM)
+        rate = sum(q * costs['points'].get(i, 0) for i, q in sinks.items())
+        if rate:
+            wait = more / rate; say = lambda m: f'{max(1, math.ceil(m))} min' if m < 90 else f'{m / 60:,.1f} hours'
+            tell(row(4), f'{rate:,.0f} POINTS A MINUTE', OR, True); tell(row(), f'Next coupon in {say(wait)}', OK, True)
+            f = row(2, 'grid'); columns(f, 3)
+            for k, (h, word) in enumerate(((1, '1 hour'), (5, '5 hours'), (24, '24 hours'))): put(make(tk.Label, f, text=f'{coupon_state(c.sunk[0] + rate * 60 * h)[0] - n:,}\n{word}', bg=BTN, fg=FG, font=('Segoe UI', 10, 'bold'), pady=4), 'grid', column=k, sticky='we', padx=1)
+            tell(row(), 'Coupons you get in that time. Each one takes more points than the last.', DIM)
+        lack_ = drives.balance(getattr(c, 'lines', {}), rater.d['recipes'], set(rater.d['raw']))[1]
+        if rate and lack_ and any(i in spare for i in sinks): tell(row(3), 'Only if every machine keeps running. You are short of ' + ', '.join(nm(i) for i in sorted(lack_, key=lambda i: -lack_[i])[:3]) + '.', HOT)
+        f = row(4)
+        if spare: small(f, 'USE MY FACTORY', lambda: (sinks.clear(), sinks.update({i: round(q, 1) for i, q in spare.items()}), changed()), 'main')
+        if sinks: small(f, 'Clear all', lambda: (sinks.clear(), changed()))
+        can_ = unlocked(c) if POWER_INFO else set(); l_ = sorted((i for i, (k, _) in rater.std.items() if k in can_ and costs['points'].get(i, 0) > 0 and i not in costs['fluid'] and i not in sinks), key=lambda i: -costs['points'][i])
+        if l_ and unfold(('sink', 'add'), 'Add a part, most points first'):
+            f = row(2, 'grid'); columns(f, 2)
+            for k, i in enumerate(l_ if st8.get('allsink') else l_[:12]): r_ = rater.d['recipes'][rater.std[i][0]]; one = round(60 / r_['time'] * next(q for a, q in r_['out'] if a == i), 1); put(make(tk.Button, f, do=lambda i=i, one=one: (sinks.update({i: one}), changed()), text=f"{nm(i)}  {costs['points'][i]:,}", bg=BTN, fg=FG, font=('Segoe UI Semibold', 9), pady=3, wraplength=WIDE // 2 - 30), 'grid', row=k // 2, column=k % 2, sticky='nswe', padx=1, pady=1)
+            if len(l_) > 12: small(row(3), 'Show less' if st8.get('allsink') else f'Show all ({len(l_)})', lambda: (st8.update(allsink=not st8.get('allsink')), changed()))
         title('YOU CAN SINK THESE', OK)
         tell(row(2), 'Keep some for building too.' if (c.phase or 1) > 5 else f'What Phase {min(5, c.phase or 1)}, the MAM and your next tiers need is kept out of it. Keep some for building too.' if safe else 'Nothing extra right now: your phase, the MAM and your next tiers need it all.', DIM)
         def rows(l, col):
@@ -2344,7 +2368,7 @@ def gui():
         rank, alts = st8['ranks'], rater.d['alts']
         def side(k):                              # the normal recipe and this one next to each other, for the same amount
             v = rank[k][1]; many = 60 / rater.d['recipes'][v['std']]['time'] * next(q for a, q in rater.d['recipes'][v['std']]['out'] if a == v['item']); f = row(3, 'grid'); columns(f, 2); num = lambda x: f'{round(x, 1):,g}'
-            for n, (word, rec, col) in enumerate((('NOW', v['std'], DIM), ('NEW', k, OK))):
+            for n, (word, rec, col) in enumerate((('NOW', v['std'], DIM), ('NEW', v['recipe'], OK))):
                 m, q, mw, l = rater.beside(rec, v['item'], many); put(make(tk.Label, f, text=f'{word}\n' + '\n'.join(f'{num(x)} {a}' for a, x in l) + f'\n{num(q)} {m}, {num(mw)} MW', bg=BTN, fg=col, font=('Segoe UI Semibold', 9), anchor='nw', justify='left', wraplength=WIDE // 2 - 34, padx=8, pady=4), 'grid', column=n, sticky='nswe', padx=1)
             tell(row(), f"for {num(many)} {rater.d['names'].get(v['item'], v['item'])} a minute", DIM)
         if page == 'Ranking':
@@ -2628,8 +2652,7 @@ def gui():
             need = route.slots(bag, space); tell(row(), f"Needs {need} slot{'s' * (need != 1)}, " + (f"you have {space['free']} free." if space['free'] else 'no free slots.') + (f" Empty {need - space['free']} first." if need > space['free'] else ''), HOT if need > space['free'] else FG); bag = Counter()
         f = row(4); small(f, 'Making the copy...' if st8['made'] == 'busy' else 'ADD STOPS TO MY MAP', lambda: st8['made'] == 'busy' or (map_copy(c), changed()), 'main')
         small(f, 'FOLLOW THE ARROW', lambda: (st8.update(mini=True), changed()), 'main')
-        small(f, 'Stop route', lambda: (pause(), go('Pick')), side='right', padx=(4, 0))
-        small(row(4), 'Crash pods on the way', lambda: flick('pods'), trip['pods'])
+        f = row(4); small(f, 'Crash pods on the way', lambda: flick('pods'), trip['pods']); small(f, 'Stop route', lambda: (pause(), go('Pick')), side='right', padx=(4, 0))
         if st8['made'] == 'in': tell(row(4), 'Loaded! Your stops are on your map and compass, called R1, R2 and so on.', OK)
         elif st8['made'] and st8['made'] != 'busy':
             ok, text = st8['made']
