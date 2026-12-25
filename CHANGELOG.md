@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.28
+
+- New languages: Swedish, Danish, Greek, Indonesian, Croatian, Slovak and Serbian (Latin and Cyrillic).
+- Long names go on a second line, so the price or points beside them always fit.
+
 ## 0.1.27
 
 - New languages: Hungarian, Romanian, Bulgarian, Norwegian, Finnish and Vietnamese.

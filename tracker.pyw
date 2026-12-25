@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, lang, route, subprocess
 
-VERSION = '0.1.27'
+VERSION = '0.1.28'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -1827,7 +1827,10 @@ def gui():
 
     def tell(where, text, fg=None, bold=False, **pack):
         fg = fg or FG
-        put(make(tk.Label, where, text=text, fg=fg, font=('Segoe UI', 10, 'bold') if bold else ('Segoe UI Semibold', 10), anchor='w', justify='left', wraplength=WIDE - 22), 'pack', **{'side': 'left', 'padx': (0, 6), **pack})
+        w = put(make(tk.Label, where, text=text, fg=fg, font=('Segoe UI', 10, 'bold') if bold else ('Segoe UI Semibold', 10), anchor='w', justify='left', wraplength=WIDE - 22), 'pack', **{'side': 'left', 'padx': (0, 6), **pack})
+        if pack.get('side') == 'right' and where._kids[0]._cls is tk.Label:      # a long name wraps, so what stands on the right always fits
+            n = where._kids[0]; room = WIDE - 28 - w.winfo_reqwidth()
+            if n is not w and n.winfo_reqwidth() > room > 80: n.config(wraplength=room); n._o['wraplength'] = room
 
     def step(k, way):                             # bigger or smaller amount; k None = the distance
         l = route.KM if k is None else route.STEPS[k in route.COLLECT]
