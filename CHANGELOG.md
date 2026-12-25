@@ -1,5 +1,14 @@
 # Changes
 
+## 0.1.32
+
+- BEST PLACE TO BUILD IT closes the opened FIX, so you see the places right away.
+- That button now opens the places for the first thing FIX suggests, not always oil.
+- Its own sounds instead of the Windows ones: a level-up tune when something is done, a hum that dies when there is trouble with power. No sound anymore when it only just opened.
+- On POWER, long lines no longer run off the edge next to a Copy button.
+- POWER has a button for 10 less, and FACTORY can change the number of nodes by 10.
+- WELCOME in the SECTION list is now called ABOUT and stands at the bottom. Only the very first start shows that page by itself.
+
 ## 0.1.31
 
 - FACTORY, How to connect them: liquids are in it now. How many pipes and which Mk., when a pump is needed, and to let the pipes fill up first.

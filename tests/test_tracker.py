@@ -187,6 +187,12 @@ class Power(unittest.TestCase):
         self.assertEqual(kinds[0], 'use'); self.assertIn('coal', kinds); self.assertNotIn('burn', kinds); self.assertEqual(l[T.lasting(l)][0], 'coal')
         self.assertIsNone(T.lasting(T.power_fix(self.c, {**self.facts, 'dry': [30]})))
 
+    def test_sounds(self):
+        import array, io, wave
+        for k in (T.level_up, T.warning):
+            with wave.open(io.BytesIO(k())) as f: x = array.array('h', f.readframes(f.getnframes())); self.assertLess(f.getnframes() / f.getframerate(), 2.5)
+            self.assertTrue(4000 < max(x) < 17000); self.assertLess(abs(x[0]) + abs(x[-1]), 50)      # soft, and no click at the ends
+
     def test_pipes(self):
         self.assertEqual(T.pipes(300, 9, 1), (1, 1)); self.assertEqual(T.pipes(301, 9, 1), (2, 1)); self.assertEqual(T.pipes(301, 9, 2), (1, 2)); self.assertEqual(T.pipes(1300, 9, 2), (3, 2)); self.assertEqual(T.pipes(900, 1, 1), (1, 1))
 

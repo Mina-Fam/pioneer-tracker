@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, lang, route, subprocess
 
-VERSION = '0.1.31'
+VERSION = '0.1.32'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -552,12 +552,43 @@ def watch(command):
         time.sleep(.05)
 
 
+def wav(sound, rate):
+    import array, io, wave
+    b = io.BytesIO()
+    with wave.open(b, 'wb') as f: f.setnchannels(1); f.setsampwidth(2); f.setframerate(rate); f.writeframes(array.array('h', (int(32767 * max(-1, min(1, x))) for x in sound)).tobytes())
+    return b.getvalue()
+
+
+def level_up(rate=22050, long=1.8):
+    """Something is finished: four quick notes going up that ring out, with a little echo."""
+    n = int(rate * long); out = [0.0] * n
+    for start, f, loud, fade in ((0, 523.3, .8, 3.2), (.09, 659.3, .8, 3.2), (.18, 784, .85, 3), (.27, 1046.5, 1, 2.2), (.27, 523.3, .5, 2.2)):
+        for i in range(int(start * rate), n):
+            t = i / rate - start; w = 2 * math.pi * f * t
+            out[i] += loud * min(1, t / .006) * math.exp(-fade * t) * (math.sin(w) + .5 * math.sin(w * 1.003) + .3 * math.sin(2 * w) * math.exp(-2 * t) + .14 * math.sin(3 * w) * math.exp(-5 * t) + .06 * math.sin(5.4 * w) * math.exp(-14 * t))
+    for late, part in ((.11, .22), (.23, .12)):
+        k = int(late * rate)
+        for i in range(n - 1, k - 1, -1): out[i] += part * out[i - k]
+    top = max(map(abs, out)); return wav([x / top * .42 * min(1, (n - i) / (rate * .25)) for i, x in enumerate(out)], rate)
+
+
+def warning(rate=22050, long=1.7):
+    """Trouble with power or fuel: a hum that sinks and dies, then a low thud."""
+    out, p = [], 0
+    for i in range(int(rate * long)):
+        t = i / rate; p += 2 * math.pi * (330 * math.exp(-1.9 * t) + 38) / rate; s = t - 1.15
+        x = min(1, t / .01) * math.exp(-1.1 * t) * (sum(math.sin(p * k) / k for k in range(1, 8)) + .4 * math.sin(p * 1.012))
+        out.append(x + (1.7 * math.exp(-9 * s) * math.sin(2 * math.pi * (62 * s + 4 * (1 - math.exp(-18 * s)))) if s > 0 else 0))
+    top = max(map(abs, out)); return wav([x / top * .5 * min(1, (len(out) - i) / 400) for i, x in enumerate(out)], rate)
+
+
 def play(kind):
-    """One short Windows sound: 'alert' for power and fuel, 'done' for finished parts."""
-    import winsound
-    name = {'alert': 'Windows Critical Stop.wav', 'done': 'Windows Notify.wav'}[kind]
-    try: winsound.PlaySound(os.path.join(os.environ['SystemRoot'], 'Media', name), winsound.SND_FILENAME | winsound.SND_ASYNC)
-    except Exception: pass
+    """'alert' for power and fuel, 'done' for finished parts."""
+    import threading, winsound
+    def go():
+        try: winsound.PlaySound((warning if kind == 'alert' else level_up)(), winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+        except Exception: pass
+    threading.Thread(target=go, daemon=True).start()
 
 
 COSTS = os.path.join(DATA, 'costs.json')
@@ -1093,7 +1124,7 @@ def gui():
     st8 = {'world': None, 'said': None, 'ghost': False, 'near': None, 'tight': None, 'copied': 0, 'which': None, 'key': None, 'new': None, 'busy': False, 'prev': {}, 'time': None, 'done': None, 'pw': None,
            'shown': False, 'until': 0, 'hot': False, 'flip': False, 'seen': False, 'gone': 0,
            'fuel': None, 'last': None, 'warned': False, 'alert': False, 'mini': cfg.get('mini', False), 'next': [], 'title': None, 'calc': None, 'ready': None, 'plan': None, 'rated': None, 'ranks': None, 'proc': None, 'made': None, 'frost': None, 'clear': None, 'menu': False, 'picked': False, 'power': '', 'more': False, 'pin': None, 'live': False, 'floor': None, 'fix': False, 'resume': bool(trip_was.get('route') and not trip_was['route'].get('ended')), 'armed': False, 'copy': None, 'data': None, 'at': None, 'top': 60,
-           'page': cfg.get('page') if any(cfg.get('page') in v for v in tabs.values()) else 'Phase 2', 'open': set()}
+           'page': cfg.get('page') if any(cfg.get('page') in v for k, v in tabs.items() if k != 'HELP') else 'Phase 2', 'open': set()}
     if new_here:                                  # opened for the first time: say hello, in the language of Windows
         ui = {0x0c: 'fr', 0x07: 'de', 0x0a: 'es-ES', 0x10: 'it', 0x16: 'pt-BR', 0x13: 'nl', 0x15: 'pl', 0x19: 'ru', 0x11: 'ja', 0x12: 'ko', 0x1f: 'tr', 0x22: 'uk', 0x05: 'cs'}.get(ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff)
         cfg['lang'] = ui if ui in lang.full() else 'en'; st8.update(tab='HELP', page='Welcome', picked=True)
@@ -1272,12 +1303,12 @@ def gui():
             put(make(tk.Button, f, do=lambda k=k: flip_(k), text=name(k), bg=SEL if k in adds else BTN, fg=OR if k in adds else FG if k in open_ else '#8ab8ea', font=('Segoe UI Semibold', 9), pady=3, wraplength=(WIDE - 40) // 3), 'grid', row=i // 3, column=i % 3, sticky='nswe', padx=1, pady=1)
         f = row(4); small(f, 'A whole train line', line_)
         if shut: small(f, 'Hide what is locked' if st8.get('locked') else 'Show what is locked', lambda: (st8.update(locked=not st8.get('locked')), changed()))
-        if adds: small(f, 'Clear', lambda: (adds.clear(), changed()))
+        if adds: small(row(2), 'Clear all', lambda: (adds.clear(), changed()))
         l = adding(c, adds); more = sum(x[3] for x in l)
         def count(k, n): adds.pop(k) if adds[k][0] + n < 1 else adds[k].__setitem__(0, min(999, adds[k][0] + n)); changed()
         def two_(k): adds[k][1] = not adds[k][1]; changed()
         for k, n, two, mw in l:
-            f = row(6); [small(f, t, lambda k=k, v=v: count(k, v), side='right', padx=(4, 0)) for t, v in (('+10', 10), ('+', 1), ('\u2212', -1))]; tell(f, f'{n} {name(k)}', FG if k in open_ else '#8ab8ea', True)
+            f = row(6); [small(f, t, lambda k=k, v=v: count(k, v), side='right', padx=(4, 0)) for t, v in (('+10', 10), ('+', 1), ('\u2212', -1), ('\u221210', -10))]; tell(f, f'{n} {name(k)}', FG if k in open_ else '#8ab8ea', True)
             f = row(); tell(f, f'{mw:,.0f} MW' + (' at full pull, 25 when it waits' if k == 'Train' else ''), LEFT)
             if I['slots'].get(k): f = row(2); need = n * I['slots'][k]; small(f, 'Somersloops', lambda k=k: two_(k), two); tell(f, f"Takes {need}, you have {c['WAT1']}" if two else '2x the parts, 4x the power', DIM if not two or need <= c['WAT1'] else HOT)
         if any(k not in open_ for k, *_ in l): tell(row(4), 'Blue is not unlocked yet.', '#8ab8ea')
@@ -1427,7 +1458,7 @@ def gui():
             for t in ([None] if c.me else []) + PURITY: small(f, t or 'Near me', lambda i=x.i, t=t: (node_n.pop(i, None), ores.update({i: t}) if t else ores.pop(i, None), changed()), t == x.how)
             tell(row(), f'1 node gives {num(x.rates[0])} impure, {num(x.rates[1])} normal, {num(x.rates[2])} pure a minute.', DIM)
             if x.held: tell(row(), f'Your best {"pipe" if x.i == "LiquidOil" else "belt"} carries {num(x.most)} a minute, so a node cannot give more.', OR)
-            f = row(2); now_ = x.count or x.m; [small(f, t, lambda i=x.i, n=n: (node_n.update({i: n}), changed()), side='right', padx=(4, 0)) for t, n in (('+', min(x.room, now_ + 1)), ('\u2212', max(1, now_ - 1))) if x.room]
+            f = row(2); now_ = x.count or x.m; [small(f, t, lambda i=x.i, n=n: (node_n.update({i: n}), changed()), side='right', padx=(4, 0)) for t, n in (('+10', min(x.room, now_ + 10)), ('+', min(x.room, now_ + 1)), ('\u2212', max(1, now_ - 1)), ('\u221210', max(1, now_ - 10))) if x.room > (10 if t[1:] else 0)]
             tell(f, f'Nodes: {now_} of {x.room} free', FG if x.room else HOT)
             if x.count: small(row(), 'As many as needed', lambda i=x.i: (node_n.pop(i, None), changed())); tell(row(), f'Your nodes give {num(x.give)} a minute' + (f', {num(x.short)} short.' if x.short > 1e-6 else '.'), HOT if x.short > 1e-6 else OK)
             if x.how and x.m: tell(row(), f'{x.m} x {x.what}' + ((' on an impure node', ' on a normal node', ' on a pure node') if x.m == 1 else (' on impure nodes', ' on normal nodes', ' on pure nodes'))[PURITY.index(x.how)], DIM)
@@ -1800,8 +1831,8 @@ def gui():
             say(('BEST FOR YOU:  ' if not i else '' if i == self_ else 'And then:  ' if i == 1 and l[0][0] == 'use' and 'short' in l[0][2] else 'Or:  ') + text, OK if not i else FG, True)
             say(why + ('  Still to make: ' + ', '.join(f'{math.ceil(n):,} {costs["names"].get(k, k)}' for k, n in miss.items()) + '.' if miss else ('  Building is free in this world.' if getattr(c, 'free', False) else '  You have all the parts.') if kind not in ('slow', 'use') else ''), DIM, pady=(0, 3))
         for x in locked_power(unlocked(c)): say(f'Later: {x}.', '#8ab8ea')
-        where = next((k for f, k in (('fuel', 'LiquidOil'), ('coal', 'Coal')) if any(x[0] == f for x in l)), None)
-        if where and 'ROUTE' not in look['hide']: put(make(tk.Button, nav, do=lambda: (spot.update(kind=where), st8.update(tab='ROUTE'), go('Spots')), text='BEST PLACE TO BUILD IT', bg=BTN, fg=OR, font=('Segoe UI Semibold', 10), pady=2), 'pack', fill='x', pady=(2, 4))
+        where = next((k for x in l for f, k in (('fuel', 'LiquidOil'), ('coal', 'Coal'), ('geyser', 'Geyser')) if x[0] == f), None)      # for the first one in the list
+        if where and 'ROUTE' not in look['hide']: put(make(tk.Button, nav, do=lambda: (spot.update(kind=where), st8.update(tab='ROUTE', fix=False), go('Spots')), text='BEST PLACE TO BUILD IT', bg=BTN, fg=OR, font=('Segoe UI Semibold', 10), pady=2), 'pack', fill='x', pady=(2, 4))
         say(('Then pull the lever at a generator or power pole to switch the power back on.' if c.trip else 'Counted for all machines running at the same time.') + '  First what you can do now, with what you have. More under POWER.', DIM, pady=(0, 5))
 
     def draw_nav(c):
@@ -1818,11 +1849,11 @@ def gui():
         building = st8['tab'] in ('PHASES', 'TIERS', 'MAM', 'MINE')
         if building: cfg['build'] = st8['tab']
         def menu_(): st8['menu'] = not st8['menu']; changed()
-        name = {'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'DRIVES': 'DRIVES', 'SINK': 'COUPONS', 'LOOK': 'CUSTOMIZE', 'HELP': 'WELCOME'}.get(st8['tab'], 'BUILDING')
+        name = {'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'DRIVES': 'DRIVES', 'SINK': 'COUPONS', 'LOOK': 'CUSTOMIZE', 'HELP': 'ABOUT'}.get(st8['tab'], 'BUILDING')
         button(top, ('SECTION' if st8['menu'] or not st8['picked'] else name) + ('  \u25b4' if st8['menu'] else '  \u25be'), True, menu_, 0, 0, True)
         if st8['menu']:                           # dropped down: the choices, it closes when one is picked
             first = cfg.get('build') if cfg.get('build') and cfg.get('build') not in look['hide'] else 'PHASES'
-            for i, (text, t) in enumerate([('WELCOME', 'HELP'), ('BUILDING', first)] + [({'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'SINK': 'COUPONS'}.get(t, t), t) for t in n_top]):
+            for i, (text, t) in enumerate([('BUILDING', first)] + [({'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'SINK': 'COUPONS'}.get(t, t), t) for t in n_top] + [('ABOUT', 'HELP')]):
                 put(make(tk.Button, top, do=lambda t=t: go(tab=t), text=text, bg=BTN, fg=OR if text == name and st8['picked'] else FG, font=('Segoe UI Semibold', 10), pady=3), 'grid', row=i + 1, column=0, sticky='we', padx=18, pady=1)
         if st8['tab'] in ('LOOK', 'WATT', 'PLAN', 'HELP') or not st8['picked']: return end(nav)
         if building:
@@ -1913,8 +1944,8 @@ def gui():
         return put(make(tk.Button, where, do=cmd, text='\u2713 ' + text if on is True else text, bg=bg, fg=fg, font=('Segoe UI Semibold', 10), padx=6, pady=2), 'pack', **{'side': 'left', 'padx': (0, 4), **pack})
 
     def tell(where, text, fg=None, bold=False, **pack):
-        fg = fg or FG
-        w = put(make(tk.Label, where, text=text, fg=fg, font=('Segoe UI', 10, 'bold') if bold else ('Segoe UI Semibold', 10), anchor='w', justify='left', wraplength=WIDE - 22), 'pack', **{'side': 'left', 'padx': (0, 6), **pack})
+        fg = fg or FG; taken = sum(x.winfo_reqwidth() + 4 for x in getattr(where, '_kids', [])[:getattr(where, '_i', 0)] if x._cls is tk.Button) if pack.get('side') != 'right' else 0      # buttons that are in this row already
+        w = put(make(tk.Label, where, text=text, fg=fg, font=('Segoe UI', 10, 'bold') if bold else ('Segoe UI Semibold', 10), anchor='w', justify='left', wraplength=max(90, WIDE - 22 - taken)), 'pack', **{'side': 'left', 'padx': (0, 6), **pack})
         if pack.get('side') == 'right' and where._kids[0]._cls is tk.Label:      # a long name wraps, so what stands on the right always fits
             n = where._kids[0]; room = WIDE - 28 - w.winfo_reqwidth()
             if n is not w and n.winfo_reqwidth() > room > 80: n._o.update(wraplength=room, text=flow(n._said, n._o['font'], room)); n.config(wraplength=room, text=n._o['text'])
@@ -1995,7 +2026,7 @@ def gui():
         elif want:
             _, a, full, gas, near = p
             if a['stops']:
-                title(f"POSSIBLE: {a['length'] / 1000:.1f} KM, {len(a['stops'])} STOP{'S' * (len(a['stops']) != 1)}", OK, 11)
+                title(f"{a['length'] / 1000:.1f} KM, {len(a['stops'])} STOP{'S' * (len(a['stops']) != 1)}", OK, 11)
                 for k, g in a['goal'].items():
                     if not trip['want'] and not a['got'][k]: continue      # only suggested, and not on this trip
                     asked = want[k] or g; tell(row(), f"{k}: {a['got'][k]:,}" + (f' of {asked:,}' if a['got'][k] < asked else ''), OK if a['got'][k] >= asked else FG)
@@ -2379,7 +2410,7 @@ def gui():
         if st8['resume'] and trip['route'] and route_left(c): sloop.grid_remove(); return finish(half_done(c), 'Later keeps it under ROUTES, My route')
         if st8['tab'] == 'ROUTE': sloop.grid_remove(); return finish(pick_page(c) if page == 'Pick' else spots_page(c) if page == 'Spots' else stops_page(c), 'Straight line distances, from where you were at the last save')
         if st8['tab'] == 'WATT': sloop.grid_remove(); return finish(power_page(c), 'Counted for everything running at the same time')
-        if st8['tab'] == 'HELP': sloop.grid_remove(); return finish(welcome_page(), 'You find this page again under Customize')
+        if st8['tab'] == 'HELP': sloop.grid_remove(); return finish(welcome_page(), 'You find this page again under ABOUT')
         if st8['tab'] == 'PLAN': sloop.grid_remove(); return finish(factory_page(c), 'Uses your recipes and the costs of this world')
         if st8['tab'] == 'MINE': sloop.grid_remove(); return finish(mine_page(c), 'Uses your recipes and the costs of this world')
         if st8['tab'] == 'LOOK': sloop.grid_remove(); return finish(look_page(), 'Changes are saved right away')
@@ -2499,7 +2530,7 @@ def gui():
             mine = st8['shown'] and not st8['until']      # already open because you opened it: then only the message goes away again
             st8['said'] = time.time() + 25 if mine and not st8['alert'] else None
             show(None if mine or not quiet and pw[0] in ('off', 'empty') or st8['alert'] else 25)
-            play('alert' if alarm else 'done')
+            if was is not None: play('alert' if alarm else 'done')      # not when it only just opened: you see it then
 
     def calm_down():                              # almost full: said long enough, back to the normal bar
         if st8['tight'] and time.time() > st8['tight'][1] + CALM and st8['power'].startswith('POWER ALMOST FULL'):
