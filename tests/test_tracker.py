@@ -282,4 +282,22 @@ class Power(unittest.TestCase):
         self.c.update(IronPlateReinforced=9999, Rotor=9999, Cable=9999, CopperSheet=9999); self.assertEqual(order(), ['use', 'coal'])
 
 
+class Lines(unittest.TestCase):
+    """The drawing of a factory: every part made goes somewhere, and no box is on top of another."""
+    def test_random_factories(self):
+        import random
+        L, R, raw = T.lines, DRIVES['recipes'], set(DRIVES['raw']); random.seed(3)
+        for _ in range(40):
+            many = {k: random.random() * 8 + .1 for k in random.sample(list(R), random.randint(1, 25))}; ores = {i: random.random() * 300 for i in random.sample(DRIVES['raw'], 3)}; share = L.running(many, raw, ores, R)
+            nodes, l = L.graph([L.box(k, k, n, R, 1, share[k]) for k, n in many.items()], raw, ores, sink={'IronPlate'}); at, _ = L.places(nodes, l); cols = {}
+            self.assertEqual(set(at), set(nodes))
+            for x, y in at.values(): cols.setdefault(x, []).append(y)
+            for v in cols.values(): self.assertTrue(all(q - p > .99 for p, q in zip(sorted(v), sorted(v)[1:])))
+            for i, q in ores.items(): self.assertLessEqual(sum(x[3] for x in l if x[0] == 'ore:' + i), q * 1.02 + .1)
+            for i in {i for k in many for i, _ in R[k]['out']}: self.assertAlmostEqual(sum(n['out'].get(i, 0) for n in nodes.values() if n['kind'] == 'make'), sum(x[3] for x in l if x[2] == i and x[0] in many), delta=.5)
+
+    def test_short_of_ore(self):
+        b = {'Recipe_IngotIron_C': 1, 'Recipe_IronPlate_C': 1, 'Recipe_IronRod_C': 1}
+        share = T.lines.running(b, set(DRIVES['raw']), {'OreIron': 15}, DRIVES['recipes']); self.assertAlmostEqual(share['Recipe_IngotIron_C'], .5, 3); self.assertAlmostEqual(share['Recipe_IronPlate_C'], 1 / 3, 3)
+
 if __name__ == '__main__': unittest.main()

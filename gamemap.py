@@ -328,7 +328,7 @@ def tocs():
     return [t for g in games() for t in glob.glob(os.path.join(glob.escape(g), 'FactoryGame', 'Content', 'Paks', 'FactoryGame*.utoc'))]
 
 
-def stamp(toc): st = os.stat(toc); return f'{PIXELS} 2 {st.st_size} {int(st.st_mtime)}'
+def stamp(toc): st = os.stat(toc); return f'{PIXELS} 3 {st.st_size} {int(st.st_mtime)}'
 
 
 def ready(folder):
@@ -345,7 +345,7 @@ ICONS = {'OreIron': 'Resource/RawResources/Nodes/UI/IconDesc_iron_new', 'OreCopp
          'OreGold': 'Resource/RawResources/Nodes/UI/IconDesc_CateriumOre', 'RawQuartz': 'Resource/Parts/QuartzCrystal/UI/IconDesc_QuartzResource', 'Sulfur': 'Resource/RawResources/Sulfur/UI/Sulfur', 'OreBauxite': 'Resource/RawResources/Nodes/UI/IconDesc_Bauxite',
          'OreUranium': 'Resource/RawResources/OreUranium/UI/IconDesc_UraniumOre', 'SAM': 'Resource/RawResources/SAM/UI/IconDesc_SameOre', 'LiquidOil': 'Resource/RawResources/CrudeOil/UI/LiquidOil_Pipe', 'Geyser': 'World/Environment/HotSpring/UI/IconDesc_Geyser',
          'Somersloop': 'Prototype/WAT/UI/Wat_1', 'Mercer Sphere': 'Prototype/WAT/UI/Wat_2', 'Crash Pod': 'Resource/Environment/CrashSites/UI/HardDrive', 'Blue Power Slug': 'Resource/Environment/Crystal/UI/PowerSlugGreen', 'Yellow Power Slug': 'Resource/Environment/Crystal/UI/PowerSlugYellow', 'Purple Power Slug': 'Resource/Environment/Crystal/UI/PowerSlugPurple'}
-DOT = 24                                          # pixels of an item picture
+DOT, BIG = 24, 48                                 # pixels of an item picture on the map and in the drawings
 
 
 def dxt5(d, w):                                   # rows of (r, g, b, a)
@@ -373,20 +373,30 @@ def smaller(rows, n):                             # every new pixel is the avera
     return out
 
 
-def icons(pak, folder):                           # the pictures of ore and loot; one that looks different than expected is left out, then a coloured dot is drawn
-    os.makedirs(os.path.join(folder, 'icons'), exist_ok=True)
-    for k, name in ICONS.items():
-        name = ART + name + '_256.ubulk'
+def picture(pak, name):                           # the 128 pixel copy of a picture in the game, as rows of (r, g, b, a)
+    size = int.from_bytes(pak.d[pak.where + pak.files[name] * 10:][5:10], 'big'); at, plain = {81920: (65536, 0), 344064: (327680, 0), 327680: (262144, 1), 1376256: (1310720, 1)}[size]
+    if not plain: return dxt5(pak.read(name, at, 16384), 128)
+    d = pak.read(name, at, 65536); return [[(d[i + 2], d[i + 1], d[i], d[i + 3]) for i in range(y * 512, y * 512 + 512, 4)] for y in range(128)]
+
+
+def icons(pak, folder, game, want):
+    """The pictures of ore and loot for the map, and of the parts and buildings in want for the drawings. One that looks different than expected is left out, then a coloured dot or an empty box is drawn."""
+    import json
+    todo = [('icons', k, ART + name + '_256.ubulk', DOT) for k, name in ICONS.items()]
+    try:                                          # which picture belongs to what is in the list that comes with the game
+        with open(os.path.join(game, 'CommunityResources', 'Docs', 'en-US.json'), encoding='utf-16') as f: d = json.load(f)
+        for x in (x for g in d for x in g.get('Classes', ())):
+            m = re.search(r'/Game/([^.\s]+)', x.get('mPersistentBigIcon') or ''); k = re.sub(r'^Desc_|_C$', '', x.get('ClassName', ''))
+            if m and k in want: todo.append(('items', k, 'FactoryGame/Content/' + m.group(1) + '.ubulk', BIG))
+    except (OSError, ValueError, AttributeError, TypeError): pass
+    for sub in ('icons', 'items'): os.makedirs(os.path.join(folder, sub), exist_ok=True)
+    for sub, k, name, n in todo:
         try:
-            size = int.from_bytes(pak.d[pak.where + pak.files[name] * 10:][5:10], 'big')
-            if size == 81920: rows = dxt5(pak.read(name, 65536, 16384), 128)
-            elif size == 327680: d = pak.read(name, 262144, 65536); rows = [[(d[i + 2], d[i + 1], d[i], d[i + 3]) for i in range(y * 512, y * 512 + 512, 4)] for y in range(128)]
-            else: continue
-            with open(os.path.join(folder, 'icons', k + '.png'), 'wb') as f: f.write(png(smaller(rows, DOT)))
+            with open(os.path.join(folder, sub, k + '.png'), 'wb') as f: f.write(png(smaller(picture(pak, name), n)))
         except (KeyError, ValueError, IndexError, OSError, struct.error, StopIteration): pass
 
 
-def fetch(folder):
+def fetch(folder, want=()):
     """Copy the map picture out of the game into folder, once for every version of the game. Gives the file, or None if there is none we can read. Only reads the game."""
     to, mark = os.path.join(folder, 'map.dds'), os.path.join(folder, 'map.txt'); half = PIXELS // 2; n, line = half * half // 2, half * 2; at = {4096: 0, 2048: 8388608, 1024: 10485760}[half]
     if ready(folder): return to
@@ -397,7 +407,7 @@ def fetch(folder):
             f.write(HEAD)
             for y in (0, 1):
                 for o in range(0, n, line): f.write(four[0, y][o:o + line]); f.write(four[1, y][o:o + line])
-        icons(pak, folder); os.replace(to + '.new', to)
+        icons(pak, folder, toc.split(os.sep + 'FactoryGame' + os.sep)[0], want); os.replace(to + '.new', to)
         with open(mark, 'w') as f: f.write(now)
         return to
     return None
