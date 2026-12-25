@@ -1,11 +1,13 @@
 """Pioneer Tracker: a see-through window over Satisfactory with what you still need, power warnings, hard drives, coupons and loot routes.
 It only READS your saves. The one thing it ever writes in the save folder is a copy with map markers, and only when you press ADD STOPS TO MY MAP.
 Fan-made, not made or endorsed by Coffee Stain Studios. License: GPL-3.0, see LICENSE."""
-import calendar, glob, json, math, os, re, struct, sys, threading, time, zlib
+import calendar, glob, json, math, os, platform, re, struct, sys, threading, time, traceback, webbrowser, zlib
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, route, subprocess
 
+VERSION = '0.1.20'
+PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
 LOOT = route.load()
@@ -17,6 +19,7 @@ MAM_ORDER = json.load(open(os.path.join(HERE, 'mam.json')))      # {research: [i
 DATA = os.environ.get('TRACKER_DATA') or os.path.join(os.environ['LOCALAPPDATA'], 'PioneerTracker')      # settings and what was read from the game files
 os.makedirs(DATA, exist_ok=True)
 CFG = os.path.join(DATA, 'window.json')
+ERRORS = os.path.join(os.path.dirname(CFG), 'errors.txt')
 MAGIC = b'\xc1\x83\x2a\x9e'
 FUEL_WARN = 5      # warn when this many minutes of generator fuel are left
 MOTOR_GOAL = 0     # Motors to collect on the side during Phase 2
@@ -142,6 +145,61 @@ def boosts(objs):
             v = d.find(b'\0mPendingPotential\0'); v = d.find(b'\x04\0\0\0\0', v, v + 90) if v >= 0 else -1; speed = struct.unpack_from('<f', d, v + 5)[0] if v > 0 else 1
             all_.setdefault(k, []).append((speed, 1 + min(1, n / slots[m.group(1).decode()])))
     return {k: sum(a * b for a, b in l) / sum(a for a, _ in l) for k, l in all_.items() if any(b > 1 for _, b in l) and sum(a for a, _ in l) > 0}
+
+
+def save_json(path, data):
+    """Write a file in one go: when something goes wrong halfway, the old one is still there."""
+    text = json.dumps(data); tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f: f.write(text)
+    os.replace(tmp, path)
+
+
+def log_error(kind, error, tb=None):
+    """Keep what went wrong in errors.txt, for a report. Stays on this PC, without the name of the user, and never gets big."""
+    try:
+        text = ''.join(traceback.format_exception(kind, error, tb)); home = r'[\\/]+'.join(map(re.escape, re.split(r'[\\/]+', os.path.expanduser('~'))))
+        text = re.sub(r'(SaveGames[\\/]+)\w+', r'\1...', re.sub(home, '~', text, flags=re.I))      # no user name, no Steam number
+        old = open(ERRORS, encoding='utf-8').read()[-40000:] if os.path.exists(ERRORS) else ''
+        if text[-600:] in old: return             # the same one again
+        with open(ERRORS, 'w', encoding='utf-8') as f: f.write(f"{old}{time.strftime('%Y-%m-%d %H:%M')}  version {VERSION}, {platform.platform()}\n{text}\n")
+    except Exception: pass
+
+
+def good_route(t):
+    """True for a route the way the tracker writes it down."""
+    try: return isinstance(t['got'], list) and isinstance(t['back'], bool) and bool(t['stops']) and all(len(x['pos']) == 3 and all(isinstance(v, (int, float)) for v in x['pos']) and all(isinstance(q[0], str) and isinstance(q[1], (int, float)) and isinstance(q[2], str) for q in x['items']) for x in t['stops'])
+    except (TypeError, KeyError, IndexError): return False
+
+
+def good_routes(t):
+    """The finished and half done routes, less what is not one."""
+    t = t if isinstance(t, dict) else {}; l = lambda k: t[k] if isinstance(t.get(k), list) else []
+    return {'done': [x for x in l('done') if isinstance(x, dict) and all(k in x for k in ('when', 'stops', 'skipped', 'loot'))], 'half': [x for x in l('half') if good_route(x)]}
+
+
+def settings(path):
+    """The saved settings, less everything that cannot be right. A file that cannot be read is kept as window.broken.json."""
+    try:
+        with open(path, encoding='utf-8') as f: c = json.load(f)
+        if not isinstance(c, dict): raise ValueError('no settings in it')
+    except FileNotFoundError: return {}
+    except (OSError, ValueError):
+        try: os.replace(path, path[:-5] + '.broken.json')
+        except OSError: pass
+        return {}
+    kinds = {'page': str, 'double': bool, 'mini': bool, 'glass': bool, 'picks': dict, 'trip': dict, 'goal': str, 'spot': dict, 'place': list, 'wide': int, 'tall': int, 'high': int, 'look': dict, 'routes': dict, 'worlds': dict}
+    c = {k: v for k, v in c.items() if k not in kinds or type(v) is kinds[k]}
+    p = c.get('place', [0, 0])
+    if len(p) not in (2, 3) or any(type(v) not in (int, float) for v in p[:2]) or type((p + [None])[2]) not in (int, float, type(None)): c.pop('place')
+    if 'picks' in c: c['picks'] = {k: v for k, v in c['picks'].items() if isinstance(v, str)}
+    ok = {'want': lambda v: isinstance(v, dict), 'km': lambda v: v in route.KM, 'foes': lambda v: v in (0, 1, 2, 3), 'space': lambda v: v in ('now', 'empty', 'off'), 'route': good_route}
+    t = {k: v for k, v in c.get('trip', {}).items() if (ok[k](v) if k in ok else type(v) is bool)}
+    if 'want' in t: known = {l[0] for l in LOOT}; t['want'] = {k: v for k, v in t['want'].items() if k in known and v in route.STEPS[k in route.COLLECT]}
+    c['trip'] = t; s = c.get('spot', {})
+    c['spot'] = {k: v for k, v in s.items() if k == 'sort' and v in route.SORTS or k == 'by' and v in route.BASE_SORTS or k == 'kind' and (v is None or isinstance(v, str))}
+    c['routes'] = good_routes(c.get('routes'))
+    c['worlds'] = {k: {'route': v['route'] if good_route(v.get('route')) else None, 'routes': good_routes(v.get('routes'))} for k, v in c.get('worlds', {}).items() if isinstance(v, dict)}
+    return c
 
 
 def world_costs(s):
@@ -500,7 +558,7 @@ def read_costs():
         shop.append({'id': k, 'name': re.sub(r'[^ -~]', '', (x['mDisplayName'] or '').replace('\xa0', ' ')).strip(), 'price': int(price.group(1)), 'kind': kind[-1] if kind else 'Statues', 'first': first,
                      'again': any('GiveItem' in str(q.get('Class')) for q in x.get('mUnlocks') or [])})
     data = {'stack': stack, 'points': points, 'shop': shop, 'stamp': stamp, 'names': names, 'recipes': recipes, 'pages': pages, 'raw': sorted(raw - fluid), 'fluid': sorted(fluid)}
-    try: json.dump(data, open(COSTS, 'w', encoding='utf-8'))
+    try: save_json(COSTS, data)
     except OSError: pass
     return data
 
@@ -630,7 +688,7 @@ def read_drives():
         if 'energy' in old and (not p or old['stamp'] == stamp): return old
     except Exception: pass
     d = {**drives.build(json.load(open(p, encoding='utf-16'))), 'stamp': stamp}
-    try: json.dump(d, open(f, 'w', encoding='utf-8'))
+    try: save_json(f, d)
     except OSError: pass
     return d
 
@@ -799,8 +857,7 @@ def gui():
     TALL = 330                                    # tallest the list gets before it scrolls
     WIDE, SMALL = 390, 310                        # full width, mini strip width
     costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Ranking', 'Waiting']; tabs['ROUTE'] = ['Pick', 'Stops', 'Spots']; tabs['SINK'] = ['Sink', 'Shop']; tabs['LOOK'] = ['Look']; rater = drives.Rater(load_drives())
-    try: cfg = json.load(open(CFG))
-    except Exception: cfg = {}
+    cfg = settings(CFG)
     trip_was = cfg.get('trip') or {}
     HIGH = cfg.get('high')                         # how tall the whole window was dragged, None = as tall as the page needs
     WIDE, TALL = max(340, min(900, cfg.get('wide', WIDE))), max(100, min(1400, cfg.get('tall', TALL)))      # the size chosen with the grip
@@ -809,6 +866,10 @@ def gui():
               'Violet': ('#150f1e', '#261c36', '#48346a', '#c79bf2', '#f1ebf9', '#8fc1f0'), 'Rose': ('#1d1016', '#33202a', '#6a3550', '#f29bbd', '#fbeef3', '#f0c98f')}
     PARTS = ['Background', 'Buttons', 'Chosen button', 'Titles', 'Text', 'Numbers left']; PANEL = {'Very clear': .35, 'Clear': .5, 'Medium': .65, 'Dark': .8}; SIZES = {'Small': .88, 'Normal': 1, 'Big': 1.18, 'Huge': 1.4}
     look = {'theme': 'Night', 'own': {}, 'size': 'Normal', 'panel': 'Medium', 'hide': [], **(cfg.get('look') or {})}
+    for k, l, first in (('theme', THEMES, 'Night'), ('size', SIZES, 'Normal'), ('panel', PANEL, 'Medium')):
+        if not isinstance(look[k], str) or look[k] not in l: look[k] = first
+    look['hide'] = [x for x in look['hide'] if isinstance(x, str)] if isinstance(look['hide'], list) else []
+    look['own'] = {k: v for k, v in look['own'].items() if k in PARTS and re.fullmatch('#[0-9a-fA-F]{6}', str(v))} if isinstance(look['own'], dict) else {}
     st8 = {'world': None, 'said': None, 'ghost': False, 'near': None, 'tight': None, 'copied': 0, 'which': None, 'key': None, 'new': None, 'busy': False, 'prev': {}, 'time': None, 'done': None, 'pw': None,
            'shown': False, 'until': 0, 'hot': False, 'flip': False, 'seen': False, 'gone': 0,
            'fuel': None, 'last': None, 'warned': False, 'alert': False, 'mini': cfg.get('mini', False), 'next': [], 'title': None, 'calc': None, 'ready': None, 'plan': None, 'rated': None, 'ranks': None, 'proc': None, 'made': None, 'frost': None, 'clear': None, 'menu': False, 'picked': False, 'power': '', 'more': False, 'pin': None, 'live': False, 'floor': None, 'fix': False, 'resume': bool(trip_was.get('route') and not trip_was['route'].get('ended')), 'armed': False, 'copy': None, 'data': None, 'at': None, 'top': 60,
@@ -957,6 +1018,9 @@ def gui():
         title('WHAT TO SHOW'); pick(names, 3, lambda k: names[k] not in look['hide'], lambda k: relook(hide=[x for x in look['hide'] if x != names[k]] + ([] if names[k] in look['hide'] else [names[k]])))
         if 'POWER' in look['hide']: tell(row(2), 'Power warnings still pop up when something is wrong.', DIM)
         small(row(8), 'Reset the whole look', lambda: relook(theme='Night', own={}, size='Normal', panel='Medium', hide=[]))
+        title('ABOUT'); tell(row(), f'Version {VERSION}'); f = row(4); small(f, 'Look for a new version', lambda: webbrowser.open(PAGE + '/releases')); small(f, 'Report a problem', lambda: webbrowser.open(PAGE + '/issues'))
+        tell(row(2), 'Both open a page in your browser. The tracker itself never goes online.', DIM)
+        if os.path.exists(ERRORS): small(row(4), 'Copy the error report', lambda: copy_text(open(ERRORS, encoding='utf-8').read()[-8000:], 'errors')); tell(row(2), 'Something went wrong before. You can paste this report in the problem you write.', DIM)
         return set()
 
     def frost():                                  # see-through on: everything that is not a text or a button is simply not there
@@ -1002,7 +1066,7 @@ def gui():
         hint_off(); st8['shown'] = False; news.grid_forget(); u.ShowWindow(hwnd, 0); u.ShowWindow(hback, 0)
 
     def remember():
-        try: json.dump({'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'look': look}, open(CFG, 'w'))
+        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': WIDE, 'tall': TALL, 'high': HIGH, 'look': look})
         except OSError: pass
 
     def changed():                                # another page or plan: new list, no announcements
@@ -1951,10 +2015,11 @@ def gui():
     u.SetWindowLongPtrW(hwnd, -8, hback)          # the text belongs to the panel: Windows then always keeps it in front, also when the panel is clicked
     hide()
     threading.Thread(target=hotkey, daemon=True).start()
-    r.go, r.st8, r.back, r.eyes = go, st8, back, eyes; game_check(); show(); tick(); mouse(); r.mainloop()
+    r.go, r.st8, r.back, r.eyes = go, st8, back, eyes; game_check(); show(); tick(); mouse(); r.report_callback_exception = log_error; r.mainloop()
 
 
 if __name__ == '__main__':
+    sys.excepthook = log_error; threading.excepthook = lambda a: log_error(a.exc_type, a.exc_value, a.exc_traceback)
     if '--once' in sys.argv:
         p = newest(); t = time.time(); c, ph, pw = read(p); print(pw, os.path.basename(p), 'phase', ph, 'secs %.1f' % (time.time() - t))
         print('somersloops in:', c.boost)
@@ -1962,4 +2027,8 @@ if __name__ == '__main__':
         for row, two in zip(plan(c, costs), plan(c, costs, double=True)): print(*row[:3], '| doubled:', two[2])
     elif '--steam' in sys.argv: watch(sys.argv[sys.argv.index('--steam') + 1:])
     elif '--route' in sys.argv: route.main()
-    else: gui()
+    else:
+        try: gui()
+        except Exception as e:
+            import ctypes
+            log_error(type(e), e, e.__traceback__); ctypes.windll.user32.MessageBoxW(None, f'The tracker could not start.\n\nWhat went wrong is in:\n{ERRORS}\n\nIf it keeps happening, please report it at\n{PAGE}/issues', 'Pioneer Tracker', 0x10); sys.exit(1)

@@ -1,0 +1,88 @@
+# Changes
+
+## 0.1.20
+
+- Settings are checked when they are read. A damaged settings file no longer stops the program, and saving can no longer damage it.
+- When something goes wrong it is kept in `errors.txt` on your PC, without your user name. **Look** has a button to copy it.
+- The version is shown under **Look** and in the properties of the program, with buttons to look for a new version and to report a problem.
+- The code has tests that run on GitHub.
+
+## 0.1.19
+
+- Routes: every stop has a list of what else lies around it. Green is of use now, blue is for something still locked, and Take it adds it to the stop. Costs of the Space Elevator, recipes and power now follow the Game Modes of your world, and the MAM research that is open is read from your save.
+
+## 0.1.18
+
+- Items on conveyors are counted. Routes: choose the crash pods on the way one by one, and add a stop to pick up the parts they need. Every place has its own Copy button.
+
+## 0.1.17
+
+- Routes: every stop, crash pod and build spot has its own Copy button for the coordinates. Crash pods on the way can be switched off.
+
+## 0.1.16
+
+- The Somersloop plan is now on every phase, tier and MAM page, not only Phase 2.
+
+## 0.1.15
+
+- New under ROUTES, Build spots: WHERE TO BUILD A BASE shows ten places for a main base, sorted by best, popular, scenic, resources or closest.
+
+## 0.1.14
+
+- New under ROUTES: Build spots shows the best free nodes for oil, coal, geysers and every ore, by distance and amount, also in worlds with changed nodes. My route shows crash pods on the way and what to pack for them. Coordinates can be copied.
+
+## 0.1.13
+
+- New under ROUTES, My route: COPY COORDS puts the coordinates of all stops on your clipboard.
+
+## 0.1.12
+
+- Fixed: parts put into a milestone that is not finished were not counted. When all parts are in, it tells you to launch it at the HUB.
+
+## 0.1.11
+
+- The almost full power warning stays orange for one minute, then the bar is green again with the normal numbers. It comes back when it gets worse.
+
+## 0.1.10
+
+- The overload warning only counts machines that have work. After 5 minutes with nothing to do, a machine is left out. If the breaker tripped but there is enough power, it tells you to pull the lever.
+
+## 0.1.9
+
+- Messages about finished parts are green with the normal sound, also while the power is off.
+
+## 0.1.8
+
+- When Biomass Burners are empty, it says how much Solid Biofuel you can make from what you have.
+
+## 0.1.7
+
+- Somersloops in Foundries, Smelters, Constructors and Manufacturers now count, also on the tier pages. Several machines on one recipe: their average is used.
+
+## 0.1.6
+
+- Parts in the Dimensional Depot now count. The MAM page sees your Object Scanner. The DRIVES page no longer counts parts you already sent up the Space Elevator.
+
+## 0.1.5
+
+- Parts you already put into a milestone in the HUB now count. A milestone you only picked or partly paid is no longer shown as finished.
+
+## 0.1.4
+
+- Phase 2 shows coal and iron ore only once.
+
+## 0.1.3
+
+- New: click an item and pick which recipe to count with. It shows the special recipes you unlocked and can make now, and uses the normal one until you pick. Phase 2 now also counts Stators and the iron ore for steel.
+
+## 0.1.2
+
+- Fixes the tracker getting stuck on an old save: saves of some sizes could not be read.
+
+## 0.1.1
+
+- New logo. Nothing else changed.
+
+## 0.1.0
+
+- First test version.

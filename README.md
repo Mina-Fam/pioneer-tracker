@@ -55,7 +55,8 @@ The tracker then opens when a world loads and closes when you leave it. Before y
 ## Good to know
 
 - **Your saves are only read.** The one exception is the button **ADD STOPS TO MY MAP**: it writes a separate copy of your save with map markers in it and leaves the original alone. That button is experimental.
-- It does not touch the running game and does not go online.
+- It does not touch the running game and does not go online. The buttons under **Look** for a new version and for reporting a problem only open a page in your browser.
+- If something goes wrong, it is written to `errors.txt` in `%LOCALAPPDATA%\PioneerTracker`. It stays on your PC, without your user name. You can copy it under **Look** and paste it in your report.
 - It needs the save file on your PC, so in multiplayer it works for the host only.
 - The game must run in windowed or borderless mode for the window to show on top.
 - Windows only.
@@ -68,7 +69,7 @@ With Python 3.13 on Windows, no extra packages needed:
 pythonw tracker.pyw
 ```
 
-`build.ps1` makes the zip.
+`python tests/test_tracker.py` runs the tests, `build.ps1` makes the zip. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits and license
 
