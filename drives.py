@@ -23,7 +23,7 @@ def build(groups):
         if not k.startswith('Recipe_') or 'mIngredients' not in x: continue
         made = next((m for m in MAKERS if m in x.get('mProducedIn', '')), None)
         if not made: continue
-        power = MAKERS[made]
+        power = float(every.get(made, {}).get('mPowerConsumption') or 0) or MAKERS[made]
         if made in ('Build_HadronCollider_C', 'Build_QuantumEncoder_C', 'Build_Converter_C'):
             power = float(x.get('mVariablePowerConsumptionConstant') or 0) + float(x.get('mVariablePowerConsumptionFactor') or 0) / 2
         recipes[k] = {'name': x['mDisplayName'].replace('Alternate: ', '').strip(), 'in': items(x['mIngredients']), 'out': items(x['mProduct']),
@@ -40,7 +40,9 @@ def build(groups):
             if m and 'Build_%s_C' % m.group(1) in MAKERS: builds['Build_%s_C' % m.group(1)] = k
     watts = {k[:-2]: float(x['mPowerConsumption']) for k, x in every.items() if k.startswith('Build_') and float(x.get('mPowerConsumption') or 0) > 0}
     make = {k[:-2]: float(x['mPowerProduction']) for k, x in every.items() if k.startswith('Build_Generator') and float(x.get('mPowerProduction') or 0) > 0}
-    return {'watts': watts, 'makes_power': make, 'recipes': recipes, 'gives': gives, 'alts': alts, 'builds': builds, 'raw': sorted(raw), 'names': {short(k): x.get('mDisplayName') or k for k, x in every.items() if k.startswith(('Desc_', 'BP_', 'Build_'))}}
+    energy = {short(k): float(x['mEnergyValue']) for k, x in every.items() if float(x.get('mEnergyValue') or 0) > 0}      # MJ in one piece, or in one litre
+    water = {k[:-2]: float(x['mSupplementalToPowerRatio']) for k, x in every.items() if k.startswith('Build_Generator') and float(x.get('mSupplementalToPowerRatio') or 0) > 0}      # litres for each MJ
+    return {'watts': watts, 'makes_power': make, 'energy': energy, 'water': water, 'recipes': recipes, 'gives': gives, 'alts': alts, 'builds': builds, 'raw': sorted(raw), 'names': {short(k): x.get('mDisplayName') or k for k, x in every.items() if k.startswith(('Desc_', 'BP_', 'Build_'))}}
 
 
 def waiting(objs):

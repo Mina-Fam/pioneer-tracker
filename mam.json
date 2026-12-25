@@ -1,0 +1,554 @@
+{
+"Research_Quartz_1_2_C": [
+"Quartz",
+[
+"Research_Quartz_0_C"
+]
+],
+"Research_Quartz_1_1_C": [
+"Quartz",
+[
+"Research_Quartz_0_C"
+]
+],
+"Research_Quartz_2_C": [
+"Quartz",
+[
+"Research_Quartz_1_1_C"
+]
+],
+"Research_Quartz_4_1_C": [
+"Quartz",
+[
+"Research_Quartz_2_C"
+]
+],
+"Research_Quartz_2_1_C": [
+"Quartz",
+[
+"Research_Quartz_1_1_C"
+]
+],
+"Research_Quartz_3_4_C": [
+"Quartz",
+[
+"Research_Quartz_2_C"
+]
+],
+"Research_Quartz_PriorityMerger_C": [
+"Quartz",
+[
+"Research_Quartz_2_C"
+]
+],
+"Research_Quartz_4_C": [
+"Quartz",
+[
+"Research_Quartz_2_C"
+]
+],
+"Research_Quartz_3_1_C": [
+"Quartz",
+[
+"Research_Quartz_2_C"
+]
+],
+"Research_Quartz_0_C": [
+"Quartz",
+[]
+],
+"Research_Caterium_4_2_C": [
+"Caterium",
+[
+"Research_Caterium_3_C"
+]
+],
+"Research_Caterium_6_2_C": [
+"Caterium",
+[
+"Research_Caterium_4_2_C"
+]
+],
+"Research_Caterium_2_C": [
+"Caterium",
+[
+"Research_Caterium_1_C"
+]
+],
+"Research_Caterium_5_C": [
+"Caterium",
+[
+"Research_Caterium_3_C"
+]
+],
+"Research_Caterium_4_1_C": [
+"Caterium",
+[
+"Research_Caterium_3_C"
+]
+],
+"Research_Caterium_6_3_C": [
+"Caterium",
+[
+"Research_Caterium_5_C"
+]
+],
+"Research_Caterium_3_2_C": [
+"Caterium",
+[
+"Research_Caterium_2_C"
+]
+],
+"Research_Caterium_7_2_C": [
+"Caterium",
+[
+"Research_Caterium_4_1_C",
+"Research_Caterium_5_C"
+]
+],
+"Research_Caterium_7_1_C": [
+"Caterium",
+[
+"Research_Caterium_4_1_C",
+"Research_Caterium_5_C"
+]
+],
+"Research_Caterium_5_1_C": [
+"Caterium",
+[
+"Research_Caterium_5_C"
+]
+],
+"Research_Caterium_4_3_C": [
+"Quartz",
+[
+"Research_Quartz_1_2_C"
+]
+],
+"Research_Caterium_4_1_2_C": [
+"Caterium",
+[
+"Research_Caterium_4_1_C"
+]
+],
+"Research_Caterium_4_1_1_C": [
+"Caterium",
+[
+"Research_Caterium_4_1_C"
+]
+],
+"Research_Caterium_3_1_C": [
+"Quartz",
+[
+"Research_Quartz_1_2_C"
+]
+],
+"Research_Caterium_3_C": [
+"Caterium",
+[
+"Research_Caterium_2_C"
+]
+],
+"Research_Caterium_2_1_C": [
+"Caterium",
+[
+"Research_Caterium_2_C"
+]
+],
+"Research_Caterium_1_C": [
+"Caterium",
+[
+"Research_Caterium_0_C"
+]
+],
+"Research_Caterium_0_C": [
+"Caterium",
+[]
+],
+"Research_PowerSlugs_3_C": [
+"PowerSlugs",
+[
+"Research_PowerSlugs_1_C"
+]
+],
+"Research_PowerSlugs_6_C": [
+"PowerSlugs",
+[
+"Research_PowerSlugs_5_C"
+]
+],
+"Research_PowerSlugs_5_C": [
+"PowerSlugs",
+[
+"Research_PowerSlugs_4_C"
+]
+],
+"Research_PowerSlugs_4_C": [
+"PowerSlugs",
+[
+"Research_PowerSlugs_1_C"
+]
+],
+"Research_PowerSlugs_2_C": [
+"PowerSlugs",
+[
+"Research_PowerSlugs_1_C"
+]
+],
+"Research_PowerSlugs_1_C": [
+"PowerSlugs",
+[]
+],
+"Research_Sulfur_RocketFuel_C": [
+"Sulfur",
+[
+"Research_Sulfur_TurboFuel_C"
+]
+],
+"Research_Sulfur_IonizedFuel_C": [
+"Sulfur",
+[
+"Research_Sulfur_TurboFuel_C"
+]
+],
+"Research_Sulfur_0_C": [
+"Sulfur",
+[]
+],
+"Research_Sulfur_TurboFuel_C": [
+"Sulfur",
+[
+"Research_Sulfur_ExperimentalPower_C"
+]
+],
+"Research_Sulfur_3_C": [
+"Sulfur",
+[
+"Research_Sulfur_1_C"
+]
+],
+"Research_Sulfur_CompactedCoal_C": [
+"Sulfur",
+[
+"Research_Sulfur_ExperimentalPower_C"
+]
+],
+"Research_Sulfur_1_C": [
+"Sulfur",
+[
+"Research_Sulfur_0_C"
+]
+],
+"Research_Sulfur_5_2_C": [
+"Sulfur",
+[
+"Research_Sulfur_4_1_C"
+]
+],
+"Research_Sulfur_4_2_C": [
+"Sulfur",
+[
+"Research_Sulfur_3_C"
+]
+],
+"Research_Sulfur_4_C": [
+"Sulfur",
+[
+"Research_Sulfur_3_C"
+]
+],
+"Research_Sulfur_3_1_C": [
+"Sulfur",
+[
+"Research_Sulfur_1_C"
+]
+],
+"Research_Sulfur_4_1_C": [
+"Sulfur",
+[
+"Research_Sulfur_3_C"
+]
+],
+"Research_Sulfur_ExperimentalPower_C": [
+"Sulfur",
+[
+"Research_Sulfur_0_C"
+]
+],
+"Research_Sulfur_6_C": [
+"Sulfur",
+[
+"Research_Sulfur_5_1_C",
+"Research_Sulfur_5_2_C",
+"Research_Sulfur_4_C",
+"Research_Sulfur_4_1_C"
+]
+],
+"Research_Sulfur_5_1_C": [
+"Sulfur",
+[
+"Research_Sulfur_4_C"
+]
+],
+"Research_Sulfur_5_C": [
+"Sulfur",
+[
+"Research_Sulfur_1_C"
+]
+],
+"Research_Mycelia_2_C": [
+"Mycelia",
+[
+"Research_Mycelia_1_C"
+]
+],
+"Research_Mycelia_8_C": [
+"Mycelia",
+[
+"Research_Mycelia_1_C"
+]
+],
+"Research_Mycelia_5_C": [
+"Mycelia",
+[
+"Research_Mycelia_4_C"
+]
+],
+"Research_Mycelia_GasMask_C": [
+"Mycelia",
+[
+"Research_Mycelia_2_C"
+]
+],
+"Research_Mycelia_7_C": [
+"Mycelia",
+[
+"Research_Mycelia_2_C"
+]
+],
+"Research_Mycelia_6_C": [
+"Mycelia",
+[
+"Research_Mycelia_4_C"
+]
+],
+"Research_Mycelia_4_C": [
+"Mycelia",
+[
+"Research_Mycelia_1_C"
+]
+],
+"Research_Mycelia_3_C": [
+"Mycelia",
+[
+"Research_Mycelia_2_C"
+]
+],
+"Research_Mycelia_2_1_C": [
+"Mycelia",
+[
+"Research_Mycelia_2_C"
+]
+],
+"Research_Mycelia_1_C": [
+"Mycelia",
+[]
+],
+"Research_AOrgans_2_C": [
+"AlienOrganisms",
+[
+"Research_AO_DNACapsule_C"
+]
+],
+"Research_ACarapace_2_C": [
+"AlienOrganisms",
+[
+"Research_AO_Pre_Rebar_C"
+]
+],
+"Research_AO_Stinger_C": [
+"AlienOrganisms",
+[]
+],
+"Research_AO_Pre_Rebar_C": [
+"AlienOrganisms",
+[
+"Research_AO_DNACapsule_C"
+]
+],
+"Research_AO_Hatcher_C": [
+"AlienOrganisms",
+[]
+],
+"Research_AO_DNACapsule_C": [
+"AlienOrganisms",
+[
+"Research_AOrgans_0_C",
+"Research_ACarapace_0_C",
+"Research_AO_Hatcher_C",
+"Research_AO_Stinger_C"
+]
+],
+"Research_AOrgans_3_C": [
+"AlienOrganisms",
+[
+"Research_AO_DNACapsule_C"
+]
+],
+"Research_AOrgans_0_C": [
+"AlienOrganisms",
+[]
+],
+"Research_AOrganisms_2_C": [
+"AlienOrganisms",
+[
+"Research_AO_DNACapsule_C"
+]
+],
+"Research_ACarapace_3_C": [
+"AlienOrganisms",
+[
+"Research_AOrgans_3_C"
+]
+],
+"Research_ACarapace_0_C": [
+"AlienOrganisms",
+[]
+],
+"Research_Nutrients_2_C": [
+"Nutrients",
+[]
+],
+"Research_Nutrients_4_C": [
+"Nutrients",
+[
+"Research_Nutrients_3_C"
+]
+],
+"Research_Nutrients_1_C": [
+"Nutrients",
+[]
+],
+"Research_Nutrients_0_C": [
+"Nutrients",
+[]
+],
+"Research_Nutrients_3_C": [
+"Nutrients",
+[
+"Research_Nutrients_1_C",
+"Research_Nutrients_2_C",
+"Research_Nutrients_0_C"
+]
+],
+"Research_Alien_Somersloop_C": [
+"AlienTech",
+[]
+],
+"Research_Alien_SAMFluctuator_C": [
+"AlienTech",
+[
+"Research_Alien_ActiveSAM_C"
+]
+],
+"Research_Alien_SAM_C": [
+"AlienTech",
+[]
+],
+"Research_Alien_ProductionBooster_C": [
+"AlienTech",
+[
+"Research_Alien_BoosterBlocker_C"
+]
+],
+"Research_Alien_PowerBooster_C": [
+"AlienTech",
+[
+"Research_Alien_BoosterBlocker_C"
+]
+],
+"Research_Alien_MercerSphere_C": [
+"AlienTech",
+[]
+],
+"Research_Alien_CentralUploadBoost_04_C": [
+"AlienTech",
+[
+"Research_Alien_CentralUploadBoost_03_C"
+]
+],
+"Research_Alien_CentralUploadBoost_03_C": [
+"AlienTech",
+[
+"Research_Alien_CentralUploadBoost_02_C"
+]
+],
+"Research_Alien_CentralUploadBoost_02_C": [
+"AlienTech",
+[
+"Research_Alien_CentralUploadBoost_01_C"
+]
+],
+"Research_Alien_CentralUploadBoost_01_C": [
+"AlienTech",
+[
+"Research_Alien_CentralStorage_C"
+]
+],
+"Research_Alien_CentralStorage_C": [
+"AlienTech",
+[
+"Research_Alien_MercerSphere_C",
+"Research_Alien_SAMFluctuator_C"
+]
+],
+"Research_Alien_CentralStackExpansion_04_C": [
+"AlienTech",
+[
+"Research_Alien_CentralStackExpansion_03_C"
+]
+],
+"Research_Alien_CentralStackExpansion_03_C": [
+"AlienTech",
+[
+"Research_Alien_CentralStackExpansion_02_C"
+]
+],
+"Research_Alien_CentralStackExpansion_02_C": [
+"AlienTech",
+[
+"Research_Alien_CentralStackExpansion_01_C"
+]
+],
+"Research_Alien_CentralStackExpansion_01_C": [
+"AlienTech",
+[
+"Research_Alien_CentralStorage_C"
+]
+],
+"Research_Alien_CentralInventory_C": [
+"AlienTech",
+[
+"Research_Alien_CentralStorage_C"
+]
+],
+"Research_Alien_BoosterFuel_C": [
+"AlienTech",
+[
+"Research_Alien_PowerBooster_C"
+]
+],
+"Research_Alien_BoosterBlocker_C": [
+"AlienTech",
+[
+"Research_Alien_Somersloop_C",
+"Research_Alien_SAMFluctuator_C"
+]
+],
+"Research_Alien_ActiveSAM_C": [
+"AlienTech",
+[
+"Research_Alien_SAM_C"
+]
+]
+}

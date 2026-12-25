@@ -13,6 +13,7 @@ NODES = route.load_nodes()
 
 SAVES = os.environ.get('TRACKER_TEST') or os.path.join(os.environ['LOCALAPPDATA'], 'FactoryGame', 'Saved', 'SaveGames', '**', '*.sav')
 HERE = os.path.dirname(os.path.abspath(__file__))
+MAM_ORDER = json.load(open(os.path.join(HERE, 'mam.json')))      # {research: [its tree, [what comes before it: one of them is enough]]}, from github.com/ArchipelagoMW/Archipelago
 DATA = os.environ.get('TRACKER_DATA') or os.path.join(os.environ['LOCALAPPDATA'], 'PioneerTracker')      # settings and what was read from the game files
 os.makedirs(DATA, exist_ok=True)
 CFG = os.path.join(DATA, 'window.json')
@@ -118,8 +119,7 @@ def objects(s):
     return []
 
 
-FUEL_MJ = {'Biofuel': 450, 'GenericBiomass': 180, 'Wood': 100, 'Leaves': 15, 'Mycelia': 20, 'Coal': 300}
-GEN_MW = {'GeneratorIntegratedBiomass': 20, 'GeneratorBiomass_Automated': 30, 'GeneratorCoal': 75}
+GEN_MW = {'GeneratorIntegratedBiomass': 20}      # the ones in the HUB are not in the game's list; all others are read from it
 
 
 # power() is further down, after the recipe data it needs
@@ -142,6 +142,34 @@ def boosts(objs):
             v = d.find(b'\0mPendingPotential\0'); v = d.find(b'\x04\0\0\0\0', v, v + 90) if v >= 0 else -1; speed = struct.unpack_from('<f', d, v + 5)[0] if v > 0 else 1
             all_.setdefault(k, []).append((speed, 1 + min(1, n / slots[m.group(1).decode()])))
     return {k: sum(a * b for a, b in l) / sum(a for a, _ in l) for k, l in all_.items() if any(b > 1 for _, b in l) and sum(a for a, _ in l) > 0}
+
+
+def world_costs(s):
+    """What this world was started with (Game Modes): how many times the normal amount the Space Elevator, the recipes and the power take. The game only writes down what is not normal."""
+    out = []
+    for key in (b'mSpacePartsCostMultiplier', b'mPartsCostMultiplier', b'mEnergyCostMultiplier'):
+        i = s.find(b'\0' + key + b'\0'); j = s.find(b'\x04\0\0\0\0', i, i + 90) if i >= 0 else -1
+        v = struct.unpack_from('<f', s, j + 5)[0] if j > 0 else 1; out.append(v if 0 < v <= 1000 else 1)
+    return out
+
+
+def times(q, by):
+    """An amount in a world with other costs. Whole parts stay whole."""
+    return q if by == 1 else max(1, math.ceil(round(q * by, 4))) if q == int(q) else q * by
+
+
+def phase_parts(n, c):
+    """[(part, amount)] a phase takes in this world."""
+    return [(t, times(q, getattr(c, 'space', 1))) for t, q in PHASES[n]]
+
+
+def scale(costs, data, by):
+    """Give the recipes the amounts of this world. True if that changed something."""
+    if costs.get('by', 1) == by: return False
+    if 'plain' not in costs: costs['plain'], data['plain'] = costs['recipes'], data['recipes']
+    costs['recipes'] = {i: [n, [[a, times(q, by)] for a, q in parts]] for i, (n, parts) in costs['plain'].items()}
+    data['recipes'] = {k: {**r, 'in': [[a, times(q, by)] for a, q in r['in']]} for k, r in data['plain'].items()}; costs['by'] = by
+    return True
 
 
 def milestones(d):
@@ -174,9 +202,10 @@ def read(path):
             if v:
                 c[(m.group(1) or m.group(2)).decode()] += v
     c.taken, c.seen, c.me = route.look(s, LOOT); c.nodes, c.odd = route.world_nodes(objs, NODES); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs)
-    c.boost = boosts(objs); c.paid = Counter(); c.own, c.put = set(), {}
+    c.boost = boosts(objs); c.paid = Counter(); c.own, c.put, c.trees = set(), {}, set(); c.space, c.parts, c.energy = world_costs(s)
     for name, _, d in objs:
         if name.endswith(b'.SchematicManager'): c.own, c.put = milestones(d)
+        if name.endswith(b'.ResearchManager'): c.trees = {x.decode() for x in re.findall(rb'\.BPD_ResearchTree_(\w+)_C\0', d)}      # MAM trees that are open
     c.pockets, c.sunk = None, [0, 0]
     for name, actor, d in objs:
         if not actor and c.pockets is None and re.search(rb'Char_Player_C_\d+\.inventory$', name):      # (slots, [(item, amount)] of the used ones)
@@ -264,7 +293,7 @@ def plan(c, costs, recipes=None, picks={}, double=False):
         for k, _ in recipes[i][1] if i in recipes and i not in raw else ():
             if k not in seen: visit(k)
         order.append(i)
-    for i, q in [(i, q) for i, _, q in PHASE2] + ([('Motor', MOTOR_GOAL)] if MOTOR_GOAL else []):
+    for i, q in [(i, times(q, getattr(c, 'space', 1))) for i, _, q in PHASE2] + ([('Motor', MOTOR_GOAL)] if MOTOR_GOAL else []):
         need[i] += q
         if i not in seen: visit(i)
     first = {i for i, _, _ in PHASE2}; up = lambda v: math.ceil(round(v, 6))
@@ -289,7 +318,7 @@ def plan(c, costs, recipes=None, picks={}, double=False):
             if ore: out.append(('Iron ore for steel', max(0, c['OreIron'] + c['IronIngot'] - up(need['IronIngot'])), ore, None))
     more = [(costs['names'].get(i) or i, c[i], up(need[i]), i) for i in reversed(order) if need[i] and i not in used and i not in fluid]
     if more: out += [('OTHER PARTS', None, None, None)] + more
-    return out + [('PHASE 2', None, None, None)] + [(n, c[i] + c.paid[i], q, i) for i, n, q in PHASE2]
+    return out + [('PHASE 2', None, None, None)] + [(n, c[i] + c.paid[i], times(q, getattr(c, 'space', 1)), i) for i, n, q in PHASE2]
 
 
 def game_started():
@@ -487,7 +516,7 @@ def groups_on(page, c, costs):
         n = int(page[-1]); ids = {v: k for k, v in costs['names'].items() if k.startswith('SpaceElevatorPart')}
         if c.phase and c.phase > n: return [], [page]
         paid = c.paid if c.phase == n else Counter()
-        return [(page, [(ids[t], c[ids[t]] + paid[ids[t]], q) for t, q in PHASES[n]])], []
+        return [(page, [(ids[t], c[ids[t]] + paid[ids[t]], q) for t, q in phase_parts(n, c)])], []
     todo, done = [], []
     for m in costs['pages'].get(page, []):
         if m['id'] in c.own: done.append(m['name'])
@@ -544,16 +573,32 @@ def coupon_state(points):
     return n, next_coupon(n) - points
 
 
-def sinkable(c, costs, recipes):
-    """[(item, how many extra, points each, first later page that asks for it)]: parts beyond what the phase, the open tiers and the MAM still need, most points first."""
+def can_research(k, c):
+    """True for MAM research that can be done right now: its tree is open, and so is the way to it."""
+    tree, before = MAM_ORDER.get(k, ('', ()))
+    return tree in c.trees and (not before or any(b in c.own for b in before))
+
+
+def still_needed(c, costs, recipes, what='next'):
+    """{item: how many are needed in all}, down to the simple parts. now = the phase, the open tiers and the MAM research that is open.
+    next = the whole MAM and the tiers that open next too. later = the next phase on top of that."""
+    now = what == 'now'
     phase = min(5, c.phase or 1); add = Counter()
-    for page in ['Phase %d' % phase] + [p for p in costs['pages'] if not p.startswith('Tier') or TIER_NEEDS.get(int(p[5:]), 0) < phase]:
-        for _, rows in groups_on(page, c, costs)[0]:
+    for page in ['Phase %d' % phase] + (['Phase %d' % (phase + 1)] if what == 'later' and phase < 5 else []) + [p for p in costs['pages'] if not p.startswith('Tier') or TIER_NEEDS.get(int(p[5:]), 0) < phase]:
+        shut = {m['name'] for m in costs['pages'][page] if not can_research(m['id'], c)} if now and page in costs['pages'] and not page.startswith('Tier') else ()
+        for name, rows in groups_on(page, c, costs)[0]:
+            if name in shut: continue
             for i, h, q in rows: add[i] += max(0, q - (h - c[i]))      # less what is already handed in
     need = broken_down([(i, c[i], q) for i, q in add.items()], c, costs, recipes, set(costs['raw']))[1]
-    for page in (p for p in costs['pages'] if p.startswith('Tier') and TIER_NEEDS.get(int(p[5:]), 0) == phase):      # the tiers that open next
+    for page in (p for p in costs['pages'] if not now and p.startswith('Tier') and TIER_NEEDS.get(int(p[5:]), 0) == phase):      # the tiers that open next
         for _, rows in groups_on(page, c, costs)[0]:
             for i, h, q in rows: need[i] += max(0, q - (h - c[i]))
+    return need
+
+
+def sinkable(c, costs, recipes):
+    """[(item, how many extra, points each, first later page that asks for it)]: parts beyond what the phase, the open tiers and the MAM still need, most points first."""
+    phase, need = min(5, c.phase or 1), still_needed(c, costs, recipes)
     def easy(i, seen=()): return i in ('OreIron', 'OreCopper', 'Stone', 'Coal', 'RawQuartz', 'OreGold') or i in costs['recipes'] and i not in seen and all(easy(k, seen + (i,)) for k, _ in costs['recipes'][i][1])
     later = {}                                    # hard to replace, and a later phase or tier needs it, by itself or inside something else
     for page in sorted((p for p in costs['pages'] if p.startswith('Tier') and TIER_NEEDS.get(int(p[5:]), 0) >= phase)) + ['Phase %d' % n for n in range(phase + 1, 6)]:
@@ -582,7 +627,7 @@ def read_drives():
     p, f = docs_path(), os.path.join(DATA, 'drives.json'); stamp = os.path.getmtime(p) if p else None
     try:
         old = kept('drives.json')
-        if 'watts' in old and (not p or old['stamp'] == stamp): return old
+        if 'energy' in old and (not p or old['stamp'] == stamp): return old
     except Exception: pass
     d = {**drives.build(json.load(open(p, encoding='utf-16'))), 'stamp': stamp}
     try: json.dump(d, open(f, 'w', encoding='utf-8'))
@@ -590,7 +635,7 @@ def read_drives():
     return d
 
 
-def waiting(k, recipe, building, inside, info):
+def waiting(k, recipe, building, inside, info, by=1):
     """True for a machine that has been standing still for five minutes because a part it needs is not in it."""
     if b'\0mIsProducing\0' in building: return False
     t = building.find(b'\0mTimeSinceStartStopProducing\0'); t = building.find(b'\x04\0\0\0\0', t, t + 90) if t >= 0 else -1
@@ -600,13 +645,13 @@ def waiting(k, recipe, building, inside, info):
     if not r: return False
     have = Counter()
     for m in re.finditer(rb'Desc_(\w+)_C\0', inside): have[m.group(1).decode()] += amount_after(inside, m.end(), b'NumItems') or 0
-    return any(have[i] < min(q, 1) or have[i] < q <= 100 for i, q in r['in'])
+    return any(have[i] < min(q, 1) or have[i] < q <= 100 for i, q in ((i, times(q, by)) for i, q in r['in']))
 
 
 def power(s):
     """(state, text, minutes of fuel, facts). States: ok, risk (could overload), low, empty, off, unknown.
     The megawatts are worked out per power network, the way the game does it: speed ^ 1.3219 and Somersloop boost squared."""
-    d = {n: x for n, _, x in objects(s)}; info = POWER_INFO or POWER_INFO.update(load_drives()) or POWER_INFO; nets = []
+    d = {n: x for n, _, x in objects(s)}; info = POWER_INFO or POWER_INFO.update(load_drives()) or POWER_INFO; nets = []; _, parts, energy = world_costs(s)
 
     def num(x, key, default):
         i = x.find(b'\0' + key + b'\0'); j = x.find(b'\x04\0\0\0\0', i) if i >= 0 else -1
@@ -619,7 +664,7 @@ def power(s):
             if k.startswith('Build_Generator'):
                 net['gens'] += 1; on = b'\0mIsProducing\0' in y; net['on'] += on; mj = num(y, b'mCurrentFuelAmount', 0); inv = d.get(b + b'.FuelInventory', b'')
                 mw = GEN_MW.get(k[6:], info['makes_power'].get(k, 0)) * speed
-                for m in re.finditer(rb'Desc_(\w+)_C\0', inv): mj += (amount_after(inv, m.end(), b'NumItems') or 0) * FUEL_MJ.get(m.group(1).decode(), 0)
+                for m in re.finditer(rb'Desc_(\w+)_C\0', inv): mj += (amount_after(inv, m.end(), b'NumItems') or 0) * info['energy'].get(m.group(1).decode(), 0)
                 full = mj > 0 or on; net['empty'] += not full; net['fuel'] += full
                 if not full: net['dry'].append(mw)
                 if full: net['made'] += num(pi, b'mDynamicProductionCapacity', 0) or mw
@@ -627,9 +672,9 @@ def power(s):
             elif k in info['watts'] and b'\0mIsProductionPaused\0' not in y:
                 r = re.search(rb'mCurrentRecipe\0.{0,120}?\.(Recipe_\w+_C)\0', y, re.S)
                 if k + '_C' in drives.MAKERS and not r: continue             # nothing set in it: it does not run
-                mw = info['watts'][k] * speed ** 1.321929 * (loops := num(y, b'mPendingProductionBoost', 1) ** 2)
+                mw = info['watts'][k] * energy * speed ** 1.321929 * (loops := num(y, b'mPendingProductionBoost', 1) ** 2)
                 net['now'] += num(pi, b'mTargetConsumption', 0)
-                if waiting(k, r and r.group(1).decode(), y, d.get(b + b'.InputInventory', b''), info): net['idle'].append((mw, k, loops, speed)); continue      # nothing to work on: it hardly takes power
+                if waiting(k, r and r.group(1).decode(), y, d.get(b + b'.InputInventory', b''), info, parts): net['idle'].append((mw, k, loops, speed)); continue      # nothing to work on: it hardly takes power
                 net['most'] += mw; net['users'].append((mw, k, loops, speed))
         if net['gens']: nets.append(net)
     tied = {b for n, x in d.items() if b'.FGPowerCircuit_' in n for b in re.findall(rb'(Persistent_Level:PersistentLevel\.Build_\w+?_C_\d+)\.', x)}; loose = []      # generators without any power line
@@ -682,12 +727,13 @@ def power_fix(c, facts):
         add('use', text[0].upper() + text[1:], why + f' All together that gives {made + more:.0f} MW' + (f', enough for the {most} you need.' if more >= gap else f', still {gap - more:.0f} short of the {most} you need.'), {})
         if more >= gap: gap = 0
         else: gap -= more
-    n = math.ceil(gap / 30); n and add('burn', f'{n} more Biomass Burner' + 's' * (n > 1), f'Adds {n * 30} MW. Quick to place, but you have to keep feeding them: {n * 4} Solid Biofuel a minute at full use.', many(PLANT['burn'], n))
+    P, E = POWER_INFO['makes_power'], POWER_INFO['energy']; burn, coal, fuel = (P['Build_Generator' + k] for k in ('Biomass_Automated', 'Coal', 'Fuel')); wet = coal * 60 * POWER_INFO['water']['Build_GeneratorCoal'] / 1000; pump = POWER_INFO['watts']['Build_WaterPump'] * c.energy
+    n = math.ceil(gap / burn); n and add('burn', f'{n} more Biomass Burner' + 's' * (n > 1), f'Adds {n * burn:.0f} MW. Quick to place, but you have to keep feeding them: {n * burn * 60 / E["Biofuel"]:.0f} Solid Biofuel a minute at full use.', many(PLANT['burn'], n))
     if gap and 'Schematic_3-1_C' in c.own:
-        n = next(n for n in range(1, 10000) if n * 75 - math.ceil(n * 45 / 120) * 20 >= gap); w = math.ceil(n * 45 / 120)
-        add('coal', f'{n} Coal Generator' + 's' * (n > 1) + f' + {w} Water Extractor' + 's' * (w > 1), f'Adds {n * 75 - w * 20} MW after the water. Runs by itself on {n * 15} coal and {n * 45} water a minute.', many(PLANT['coal'], n) + many(PLANT['pump'], w))
+        n = next(n for n in range(1, 10000) if n * coal - math.ceil(n * wet / 120) * pump >= gap or n == 9999); w = math.ceil(n * wet / 120)
+        add('coal', f'{n} Coal Generator' + 's' * (n > 1) + f' + {w} Water Extractor' + 's' * (w > 1), f'Adds {n * coal - w * pump:.0f} MW after the water. Runs by itself on {n * coal * 60 / E["Coal"]:.0f} coal and {n * wet:.0f} water a minute.', many(PLANT['coal'], n) + many(PLANT['pump'], w))
     if gap and 'Schematic_5-5_C' in c.own:
-        n = math.ceil(gap / 250); add('fuel', f'{n} Fuel Generator' + 's' * (n > 1), f'Adds {n * 250} MW. Runs by itself on {n * 20} fuel a minute.', many(PLANT['fuel'], n))
+        n = math.ceil(gap / fuel); add('fuel', f'{n} Fuel Generator' + 's' * (n > 1), f'Adds {n * fuel:.0f} MW. Runs by itself on {n * fuel * 60 / E["LiquidFuel"] / 1000:.0f} fuel a minute.', many(PLANT['fuel'], n))
     mw, k, loops, speed = users[0]; rest = most - mw; name = POWER_INFO['names'].get(k + '_C', k[6:])
     if made > rest and (to := speed * ((made - rest) / mw) ** (1 / 1.321929)) >= .1:
         add('slow', f'Slow the {name} down to {int(to * 100)}%', f'Builds nothing. It is at {speed * 100:.0f}% now and takes {mw:.0f} of the {most} MW.', {})
@@ -1413,8 +1459,8 @@ def gui():
         wishes = [g for g in drives.GOALS if g != 'My factory']; goal = 'My factory' if page == 'Waiting' else cfg.get('goal') if cfg.get('goal') in wishes else 'Balanced'; own = c.own
         ids = {v: k for k, v in costs['names'].items() if k.startswith('SpaceElevatorPart')}; now = min(5, c.phase or 1); soon = [now] + ([now + 1] if now < 5 else [])
         if st8['rated'] != (st8['key'], goal):
-            goals = [(ids[t], q) for n in soon for t, q in PHASES[n]]; rater.plan_for(goals)
-            left = [(ids[t], max(0, q - (c.paid[ids[t]] if n == now else 0))) for n in soon for t, q in PHASES[n]]      # sent up is gone: less to make, but not in stock
+            goals = [(ids[t], q) for n in soon for t, q in phase_parts(n, c)]; rater.plan_for(goals)
+            left = [(ids[t], max(0, q - (c.paid[ids[t]] if n == now else 0))) for n in soon for t, q in phase_parts(n, c)]      # sent up is gone: less to make, but not in stock
             rater.plan_mine(left, dict(c), c.built, c.making, c.short)
             st8['rated'], st8['ranks'] = (st8['key'], goal), {k: rater.rank(k, goal, own) for k in rater.d['alts']}
         rank, alts = st8['ranks'], rater.d['alts']
@@ -1626,10 +1672,32 @@ def gui():
             for at_, st in reversed(new):
                 t['got'] = [g + (g >= at_) for g in t['got']]; t['stops'].insert(at_, {'pos': st['pos'], 'items': [list(q[:3]) for q in st['items']]})
             changed()
+        extra_ = t.setdefault('extra', [])        # other things around a stop that you want too
+        mine = {q[2] for x in t['stops'] for q in x['items']} - set(extra_); shown_ = {p[3] for l in pods.values() for _, p in l}
+        by_stop = {i: [a for a in route.nearby(x['pos'], LOOT, c.taken | mine | shown_, trip) if a[1][3] not in extra_ or any(q[2] == a[1][3] for q in t['stops'][i]['items'])] for i, x in todo}
+        at_stops = {l[3] for v in by_stop.values() for _, l in v}
+        def take(i, l):                           # put it on the stop, or take it off again
+            items = t['stops'][i]['items']
+            if l[3] in extra_: extra_.remove(l[3]); items[:] = [q for q in items if q[2] != l[3]]
+            else: extra_.append(l[3]); items.append([l[0], l[1], l[3]])
+            changed()
+        ids_ = {v: k for k, v in costs['names'].items()}; kinds_ = {l[0] for l in LOOT}
+        def lack(now): need_ = still_needed(c, costs, st8['recs'], 'now' if now else 'later'); return {k: n for k in kinds_ if (n := math.ceil(need_[ids_.get(k)] - c[ids_.get(k)])) > 0}      # parts you do not have enough of
+        short, later = lack(True), lack(False); LATER = '#8ab8ea'      # green: of use now, blue: for something that is still locked
+        def also(key_, pos, l, known, i=None):    # drop-down with what else lies around a place, what you need first. known: warnings that are already there
+            use = sum(p[0] in short for _, p in l); soon = sum(p[0] in later and p[0] not in short for _, p in l); rank = lambda k: 0 if k in short else 1 if k in later else 2
+            if not l or not unfold(('also', key_), f"Also here: {len(l)} more thing{'s' * (len(l) != 1)}" + (f', {use} you need now' if use else '') + (f', {soon} for later' if soon else ''), OK if use else LATER if soon else DIM): return
+            for off, p in sorted(l, key=lambda a: rank(a[1][0])):
+                yes = p[3] in extra_; f = row(3); tell(f, f'{p[1]} {p[0]}', (OK, LATER, FG)[rank(p[0])], True); tell(f, route.where(pos, p[2]) if off >= 10 else 'right here', DIM)
+                if i is not None: small(f, 'Take it', lambda p=p: take(i, p), yes, side='right', padx=(4, 0))
+                copy_one(f, p[2], p[3]); note = [w for w in route.warnings({'items': [(p[0], p[1], p[3], p[4])]}, have) if w not in known]
+                if rank(p[0]) < 2: tell(row(), f'you need {short[p[0]]:,} more now' if p[0] in short else f'{later[p[0]]:,} more for later', (OK, LATER)[rank(p[0])])
+                if note: tell(row(), ', '.join(note), '#e39a80')
         def on_the_way(j):
             for off, p in sorted(pods.get(j, ()), key=lambda a: math.dist(path[j], a[1][2])):
                 yes = p[3] not in leave; f = row(8); tell(f, f"+  {p[2][0]:.0f}, {p[2][1]:.0f}", OK if yes else DIM, True); small(f, 'Take it', lambda n=p[3]: choose(n), yes, side='right', padx=(4, 0)); copy_one(f, p[2], p[3]); tell(row(), 'Crash Pod on the way' + (f', {round(off, -1):.0f} m aside' if off >= 15 else ''), DIM)
                 note = route.warnings({'items': [(p[0], p[1], p[3], p[4])]}, have); tell(row(), ', '.join(note) if note else 'opens for free', DIM if not yes else '#e39a80' if note else FG)
+                if yes: also(p[3], p[2], [a for a in route.nearby(p[2], LOOT, c.taken | mine | shown_ | at_stops, trip) if a[1][3] not in extra_], note)
         parts, power_ = route.to_pack([q[3] for _, x in todo for q in x['items'] if q[0] == 'Crash Pod'] + [p[4] for l in pods.values() for _, p in l if p[3] not in leave])
         if parts or power_:
             title('PACK THIS FOR THE CRASH PODS', OR, 10)
@@ -1660,6 +1728,7 @@ def gui():
             tell(row(), ',  '.join(f'{q} {k}' for k, q in n.most_common()) + (f"   ({more} slot{'s' * (more != 1)})" if more else ''))
             warn = route.warnings(x, have)
             if warn: tell(row(), ', '.join(warn), '#e39a80')
+            also(f'stop{i}', x['pos'], by_stop[i], warn, i)
             if not j:
                 st8['title'] = f"Stop {i + 1} of {len(t['stops'])}"
                 st8['next'] = [(f"{x['pos'][0]:.0f}, {x['pos'][1]:.0f}", route.where(at, x['pos'])), (label(x), warn[0] if warn else '')]
@@ -1682,6 +1751,7 @@ def gui():
 
     def draw_all(c, phase):
         st8['next'], st8['title'] = [], None
+        if scale(costs, rater.d, c.parts): rater.__init__(rater.d); st8['rated'] = None      # another world, other amounts
         st8['choices'] = options(c, costs, rater.d); st8['recs'] = chosen(st8['choices'], costs, picks, c.boost)
         draw_nav(c)
         start(body)
@@ -1888,7 +1958,7 @@ if __name__ == '__main__':
     if '--once' in sys.argv:
         p = newest(); t = time.time(); c, ph, pw = read(p); print(pw, os.path.basename(p), 'phase', ph, 'secs %.1f' % (time.time() - t))
         print('somersloops in:', c.boost)
-        costs = load_costs()
+        costs = load_costs(); scale(costs, {'recipes': {}}, c.parts)
         for row, two in zip(plan(c, costs), plan(c, costs, double=True)): print(*row[:3], '| doubled:', two[2])
     elif '--steam' in sys.argv: watch(sys.argv[sys.argv.index('--steam') + 1:])
     elif '--route' in sys.argv: route.main()

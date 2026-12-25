@@ -18,8 +18,10 @@ A small see-through window on top of Satisfactory that reads your save and tells
 - **Power:** warns you before the breaker trips and when generators run low on fuel, and suggests a fix.
 - **Drives:** which hard drive recipe to pick, and which ones are worth looking for.
 - **Coupons:** what you can put in the AWESOME Sink without missing it later, and what to buy first in the shop.
-- **Routes:** a trip past the loot you want (Somersloops, Mercer Spheres, slugs, crash pods, parts), based on distance, monsters, gas, and how much fits in your inventory. It also shows crash pods on the way and what to pack for them, and copies the coordinates.
+- **Routes:** a trip past the loot you want (Somersloops, Mercer Spheres, slugs, crash pods, parts), based on distance, monsters, gas, and how much fits in your inventory. It also shows crash pods on the way, what to pack for them, and what else lies around each stop (parts you need come first), and copies the coordinates.
 - **Build spots:** the best free nodes for oil, coal, geysers and every ore, by distance and amount. Worlds with changed nodes work too. It also has 10 places for a main base, sorted by popular, scenic, resources or distance.
+
+Worlds with other Game Modes work too: the costs of the Space Elevator, the recipes and the power are read from your save.
 
 It updates after every save, autosaves included.
 
@@ -73,4 +75,5 @@ pythonw tracker.pyw
 - Base places come from guides by [GamersDecide](https://gamersdecide.com/articles/satisfactory-best-starting-locations), [TheGamer](https://www.thegamer.com/satisfactory-map-best-locations-ranked/) and [BisectHosting](https://www.bisecthosting.com/blog/satisfactory-best-base-locations-update-1-0), and from players on Steam.
 - Loot and node positions come from [sat_sav_parse](https://github.com/GreyHak/sat_sav_parse) by GreyHak (GPL-3.0).
 - Recipes, costs and prices come from the documentation files that ship with the game.
+- The order of the MAM research comes from [Archipelago](https://github.com/ArchipelagoMW/Archipelago) (MIT, Copyright (c) 2017 LLCoolDave, 2025 Berserker66, 2022 CaitSith2, 2021 LegendaryLinux).
 - License: [GPL-3.0](LICENSE).

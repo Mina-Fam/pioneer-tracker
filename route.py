@@ -106,6 +106,17 @@ def passing(path, loot, taken, trip, near=150):
     return out
 
 
+def nearby(pos, loot, taken, trip, near=80):
+    """What else lies around a place, closest first: [(metres, spot)]. What the trip avoids is left out."""
+    out = []
+    for l in loot:
+        info = l[4]
+        if l[3] in taken or abs(l[2][0] - pos[0]) > near or trip.get('nogas') and info.get('gas') or trip.get('norad') and info.get('rad') or max((f[1] for f in info.get('foes', ())), default=0) > trip.get('foes', 3): continue
+        off = dist(pos, l[2])
+        if off <= near: out.append((off, l))
+    return sorted(out, key=lambda a: a[0])
+
+
 def pick_up(path, loot, taken, part, amount, last, trip):
     """Where to get a part before leg number last: (extra metres, leg, stop) with the smallest detour, a place with enough of it first. None if there is none."""
     best = None
