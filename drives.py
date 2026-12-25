@@ -1,5 +1,5 @@
 """Hard drives for the Satisfactory tracker: which alternate recipe suits which wish. Numbers come from the game's own files."""
-import json, math, re
+import json, math, re, struct
 from collections import Counter
 
 GOALS = {'My factory': 'fits the machines you built, what they make and what you have stored', 'Balanced': 'a bit of everything', 'Less ore': 'uses less raw material', 'Save time': 'fewer machines, so more parts per minute',
@@ -75,6 +75,31 @@ def waiting(objs):
         ids = [x.decode() for x in re.findall(rb'\.(Schematic_[\w\-]+_C)\0', p)]
         if ids: out.append((ids, m.group(1)[0] if m else 0))
     return out
+
+
+def lines(objs):
+    """{(machine, recipe set in it): machines at normal speed}: overclocked ones and Somersloops count for more. Paused machines are left out."""
+    out = Counter()
+    def num(d, key):
+        i = d.find(b'\0' + key + b'\0'); j = d.find(b'\x04\0\0\0\0', i, i + 90) if i >= 0 else -1; v = struct.unpack_from('<f', d, j + 5)[0] if j > 0 else 1; return v if 0 < v < 10 else 1
+    for n, a, d in objs:
+        i = n.rfind(b'.Build_')
+        if i < 0 or not a or b'\0mIsProductionPaused\0' in d: continue
+        b = re.sub(r'_\d+$', '', n[i + 1:].decode('latin1')); m = re.search(rb'mCurrentRecipe\0.{0,120}?\.(Recipe_\w+_C)\0', d, re.S) if b in MAKERS else None
+        if m: out[b, m.group(1).decode()] += num(d, b'mPendingPotential') * num(d, b'mPendingProductionBoost')
+    return out
+
+
+def balance(lines, recipes, raw):
+    """What these machines give at full speed: ({part: a minute left over}, {part: a minute they are short}, {part: the recipe most of it is made with})."""
+    net, by = Counter(), {}
+    for (b, k), n in lines.items():
+        r = recipes.get(k)
+        if not r: continue
+        runs = n * 60 / r['time']
+        for a, q in r['out']: net[a] += q * runs; by.setdefault(a, Counter())[k] += q * runs
+        for a, q in r['in']: net[a] -= q * runs
+    return {a: q for a, q in net.items() if q > .05 and a not in raw}, {a: -q for a, q in net.items() if q < -.05 and a not in raw}, {a: c.most_common(1)[0][0] for a, c in by.items()}
 
 
 def factory(objs):

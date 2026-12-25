@@ -348,7 +348,7 @@ def read(path):
             v = amount_after(d, m.end(), b'NumItems')
             if v:
                 c[(m.group(1) or m.group(2)).decode()] += v
-    c.taken, c.seen, c.me = route.look(s, LOOT); c.nodes, c.odd = route.world_nodes(objs, NODES); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs); c.looped = looped(objs)
+    c.taken, c.seen, c.me = route.look(s, LOOT); c.nodes, c.odd = route.world_nodes(objs, NODES); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs); c.lines = drives.lines(objs); c.looped = looped(objs)
     c.boost = boosts(objs); c.paid = Counter(); c.own, c.put, c.trees = set(), {}, set(); c.space, c.parts, c.energy = world_costs(s)
     for name, _, d in objs:
         if name.endswith(b'.SchematicManager'): c.own, c.put = milestones(d)
@@ -920,7 +920,7 @@ def power(s):
     made, most, now = round(n['made']), round(n['most']), round(n['now'])
     big = max(n['users'], default=(0, '', 1, 1)); big = f"\nBiggest consumption: {info['names'].get(big[1] + '_C', big[1][6:])}, {big[0]:.0f} MW" + (f'\n{big[2]:.3g}x power use (use of Somersloops)' if big[2] > 1.01 else '') if big[0] else ''
     facts = {'made': made, 'most': most, 'now': now, 'over': most > made and not n['battery'], 'users': sorted(n['users'], reverse=True), 'dry': n['dry'], 'loose': loose, 'bio': round(n['bio']), 'boost': n['boost'], 'burners': sum(bool(re.search(rb'\.Build_GeneratorBiomass\w*?_C_\d+$', x)) for x in d), 'hub': sum(b'.Build_GeneratorIntegratedBiomass_C_' in x and x.rsplit(b'_', 1)[1].isdigit() for x in d), 'all': sum(bool(re.search(rb'\.Build_Generator\w+?_C_\d+$', x)) for x in d)}; mins = min((m for x in nets for m in x['mins']), default=None)
-    total = round(n['most'] + sum(x[0] for x in n['idle'])); facts['total'] = total; facts['rest'] = total if total > made and not n['battery'] else 0
+    total = round(n['most'] + sum(x[0] for x in n['idle'])); facts['total'] = total; facts['each'] = Counter(); [facts['each'].update({x[1]: x[0]}) for x in n['users'] + n['idle']]; facts['count'] = Counter(x[1] for x in n['users'] + n['idle']); facts['rest'] = total if total > made and not n['battery'] else 0
     rest = f"\n{len(n['idle'])} machine{'s are' if len(n['idle']) > 1 else ' is'} idle and not counted. If everything runs at once: {total} MW" if facts['rest'] and n['idle'] else ''
     gens, on, empty, alien = (sum(x[k] for x in nets) for k in ('gens', 'on', 'empty', 'alien'))      # Alien Power Augmenters always run
     if trip:
@@ -1393,6 +1393,10 @@ def gui():
             title('POWER POP-UPS AND SOUNDS', size=10); pop_switch(); return set()
         sleep = round(sum(facts.get('dry', ())) + sum(mw for mw, _ in facts.get('loose', ()))); name = lambda k: 'Train' if k == 'Train' else I['names'].get(k + '_C') or k[6:]
         title('YOUR POWER', size=10); tell(row(), f'You make {made:,} MW now' + (f', {made + sleep:,} if every generator runs.' if sleep else '.')); tell(row(), f'All your machines together need up to {total:,} MW.')
+        each = facts.get('each') or {}
+        if each and unfold(('power', 'each'), 'What takes it, from your save', LEFT):
+            for k, mw in each.most_common(12): f = row(1); tell(f, f"{facts['count'][k]} {name(k)}"); tell(f, f'{mw:,.0f} MW', LEFT, True, side='right', padx=(4, 0))
+        if not making and getattr(c, 'lines', None): small(row(3), 'Plan more with my factory', lambda: go(tab='PLAN'))
         if making:
             mw_, need_, _ = plan_power(c); title('FACTORY POWER', size=10); tell(row(), ', '.join(f'{round(q, 1):,g} {costs["names"].get(i, i)}' for i, q in making.items()), LEFT)
             tell(row(), f'POWER: {mw_:,} MW', FG, True)
@@ -1551,6 +1555,22 @@ def gui():
         for i in near:                            # the parts of this phase, and what goes in them
             if len(near) < 12: near += [a for a, _ in D['recipes'][how(i)]['in'] if a in l and a not in near and not a.endswith('Ingot')]
         everything = st8.get('allparts') or not near; show_ = sorted((i for i in l if ready(i)), key=nm) if everything else near[:12]; show_ += [i for i in making if i not in show_]
+        spare, short_, by = drives.balance(getattr(c, 'lines', {}), D['recipes'], set(D['raw'])); spare = {i: q for i, q in spare.items() if i in l}
+        if spare or short_:                       # what stands there already, from the save
+            title('YOUR FACTORY NOW', size=10); tell(row(), 'From your save: what your machines make when they all run, after what they use themselves.', DIM); order_ = sorted(spare.items(), key=lambda x: -x[1] * rater.cost(x[0])[0])
+            for i, q in order_ if st8.get('allmade') else order_[:6]: f = row(1); tell(f, nm(i)); tell(f, f'{num(q)} a minute', OK, True, side='right', padx=(4, 0))
+            if len(order_) > 6: small(row(3), 'Show less' if st8.get('allmade') else f'Show all ({len(order_)})', lambda: (st8.update(allmade=not st8.get('allmade')), changed()))
+            if short_:
+                tell(row(4), 'Not enough of these to keep every machine running:', HOT)
+                for i, q in sorted(short_.items(), key=lambda x: -x[1])[:6]: f = row(1); tell(f, nm(i)); tell(f, f'{num(q)} a minute short', HOT, True, side='right', padx=(4, 0))
+            def use_():                           # the plan becomes what is there, with the recipes that are in the machines
+                making.clear(); making.update({i: round(q, 1) for i, q in order_ if q >= .1}); offers = st8['choices']
+                for i, k in by.items():
+                    if any(x[0] == k for x in offers.get(i, ())): picks[i] = k
+                    elif i in rater.std and k == rater.std[i][0]: picks.pop(i, None)
+                changed()
+            f = row(4); small(f, 'USE MY FACTORY', use_, 'main')
+            if short_: small(f, 'Plan what is short', lambda: (making.update({i: round(q, 1) for i, q in short_.items() if i in rater.std}), changed()))
         title('WHAT DO YOU WANT TO MAKE?', size=10)
         if near:                                  # two lists, the lit one is the one you see
             f = row(2, 'grid'); columns(f, 2)
