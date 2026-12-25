@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.26
+
+- New languages: Dutch, Polish, Russian, Ukrainian, Turkish, Czech, Japanese and Korean.
+- European Portuguese is written anew, it was too close to Brazilian Portuguese.
+- Sentences in Japanese and Chinese end the way they should.
+- PHASE in headings is translated in every language.
+
 ## 0.1.25
 
 - FACTORY shows the closest free nodes for every ore, with coordinates, and counts the miners for those. You can also count with impure, normal or pure nodes.

@@ -80,7 +80,7 @@ def known(t):
 
 def find(t):
     v = exact.get(t) or (known(t[:-1]) if len(t) > 9 and t[-1] in '.:' else None)      # without the dot, so it cannot end up in the middle
-    if v is not None: return v if t in exact else v + t[-1]
+    if v is not None: return v if t in exact else v + ('\u3002' if t[-1] == '.' and now[:2] in ('ja', 'zh') else t[-1])
     v = known(t)
     if v is not None: return v
     m = re.fullmatch(r'([\W\d_]*)(.*?)((?:\s+[\d.,]+)?[\s:.!\u25b4\u25be\u25b8\u2713]*)', t, re.S)      # arrows, numbers and dots around it
@@ -90,6 +90,8 @@ def find(t):
     m = re.fullmatch(r'(-?[\d.,]+ x )(.+)', t)
     if m: return m.group(1) + tr(m.group(2))
     for cut in ('\n', '  -  ', '   ', '  or  ', '. ', ': ', ' + ', ',  ', ', '):      # sentence by sentence, then piece by piece
-        if cut in t.strip(): return (('  ' + tr('or') + '  ') if cut == '  or  ' else cut).join(tr(x) if x.strip() else x for x in t.split(cut))
+        if cut in t.strip(): return (('  ' + tr('or') + '  ') if cut == '  or  ' else '\u3002' if cut == '. ' and now[:2] in ('ja', 'zh') else cut).join(tr(x) if x.strip() else x for x in t.split(cut))
+    m = re.fullmatch(r'([\d.,]+) of ([\d.,]+)', t)
+    if m: return f'{m.group(1)} / {m.group(2)}'
     if re.search('[A-Za-z]{2}', t): missing.add(t)
     return t
