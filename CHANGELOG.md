@@ -1,5 +1,21 @@
 # Changes
 
+## 0.1.35
+
+- New page: MAP. The world map with your buildings, free nodes, loot that is still out there and your route. The map comes from your own game files, not from the download.
+- New page: FLOW. Your factory plan as a drawing: boxes with pictures and the belts between them. It can draw the factory you have now too.
+- New page: LAYOUT. A floor plan with the real sizes on foundations. Drag the rows, turn them, or add a building.
+- New page: MY FACTORIES. Every group of machines you built, what it makes, what is left over and what it is short of. You can give each one a name.
+- COUPONS, BUILD IT: say how many points a minute you want and get the whole line for it, or add machines and ores yourself. With a calculator for the coupons you get.
+- FACTORY can start from what you already built, and plans what you are short of.
+- ROUTES: the stop you are going to is marked at the top, based on where you are in your last save. Stops you already did go away by themselves.
+- ROUTES: a small map with a line to your next stop. F10 goes to the next stop, you can change the key under Customize.
+- ROUTES: say how many of each thing you want to pick up. The suggestion fills in what you need.
+- DRIVES: better picks. It looks at your save and at how players rate the recipes, says why, and which one to leave for later.
+- POWER counts the machines of your factory plan as well.
+- Fixed: in other languages the name of an item could stay half in English.
+- Fixed: the corners for resizing no longer lie over the last line.
+
 ## 0.1.34
 
 - BUILDING, MACHINES: the Somersloops for your factory are in the parts list too.

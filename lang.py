@@ -54,7 +54,9 @@ def use(code, docs=None, keep=None):
         if '{}' not in k: exact[k] = v
         else:
             n = iter(range(99)); v = re.sub(r'\{\}', lambda m: '{%d}' % next(n), v)
-            shapes.append((len(k), re.compile(r'((?:(?!\. |\n|  -  ).)+?)'.join(map(re.escape, k.split('{}'))), re.S), v))      # one gap never runs into the next sentence
+            gap = r'((?:(?!\. |\n|  -  ).)+?)'; p = gap.join(map(re.escape, k.split('{}')))      # one gap never runs into the next sentence
+            if k.startswith('{} {}'): p = r'([^A-Za-z]+?)' + p[len(gap):]      # 30 Copper Ore a minute: a number first, never half a name
+            shapes.append((len(k), re.compile(p, re.S), v))
     shapes.sort(key=lambda x: -x[0])
 
 
@@ -87,7 +89,7 @@ def flow(t, width=None, room=0):
 
 def known(t):
     if t in exact: return exact[t]
-    if t.isupper() and len(t) > 3:
+    if t.isupper() and len(t) > 2:
         for k, v in exact.items():
             if len(k) == len(t) and k.upper() == t: return v.upper()
     if t.endswith('s') and t[:-1] in exact: return exact[t[:-1]]      # 8 Constructors: the name as the game writes it
@@ -116,7 +118,7 @@ def find(t):
         v = known(m.group(2))
         if v is not None: return m.group(1) + v + m.group(3)
     if re.fullmatch(r'\([^()]+\)', t): return '(' + tr(t[1:-1]) + ')'
-    m = re.fullmatch(r'(\s*-?[\d.,]+ x )(.+)', t)
+    m = re.fullmatch(r'(\s*(?:-?[\d.,]+ )?x )(.+)', t)
     if m: return m.group(1) + tr(m.group(2))
     for cut in ('\n', '  -  ', '   ', '  or  ', '. ', ': ', ' + ', ',  ', ', '):      # sentence by sentence, then piece by piece
         if cut in t.strip(): return (('  ' + tr('or') + '  ') if cut == '  or  ' else '\u3002' if cut == '. ' and now[:2] in ('ja', 'zh') else cut).join(tr(x) if x.strip() else x for x in t.split(cut))

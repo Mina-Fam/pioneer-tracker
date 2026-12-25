@@ -116,8 +116,10 @@ class Flow:
             if art: c.create_image(X(x + 30), Y(y + H / 2), image=art); left = x + 58
             if z >= .34:
                 t = c.create_text(X(left), Y(y + 6), text=n['name'], anchor='nw', fill='#ffffff', font=text(13), width=(x + W - left - 4) * z); low = c.bbox(t)[3]
-                if low - Y(y) > 25 * z and len(n['more']) > 1: c.create_text(X(left), low, text=n['more'][0] + '  ' + n['more'][1] if len(n['more'][0]) < 8 else n['more'][0], anchor='nw', fill=n.get('tone') or '#aab0c0', font=text(11))
-                else: c.create_text(X(left), low + z, text='\n'.join(n['more'][:2]), anchor='nw', fill=n.get('tone') or '#aab0c0', font=text(11))
+                if low - Y(y) > 25 * z and len(n['more']) > 1: t = c.create_text(X(left), low, text=n['more'][0] + '  ' + n['more'][1] if len(n['more'][0]) < 8 else n['more'][0], anchor='nw', fill=n.get('tone') or '#aab0c0', font=text(11))
+                else: t = c.create_text(X(left), low + z, text='\n'.join(n['more'][:2]), anchor='nw', fill=n.get('tone') or '#aab0c0', font=text(11))
+                wide = c.bbox(t)[2] - X(left); room = (x + W - left - 4) * z
+                if wide > room: c.itemconfig(t, font=text(max(7, 11 * room / wide)))      # long words: smaller, never over the edge
         self.point(None, False)
 
     def point(self, e, again=True):               # the box under the mouse and its belts light up
