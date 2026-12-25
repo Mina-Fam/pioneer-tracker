@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.36
+
+- ROUTES: the buttons of a stop stay next to it when they fit, and only take a line of their own when they do not.
+- FLOW and LAYOUT: the button to the factory page now says FACTORY.
+- New pictures on the front page, with the new pages.
+
 ## 0.1.35
 
 - New page: MAP. The world map with your buildings, free nodes, loot that is still out there and your route. The map comes from your own game files, not from the download.

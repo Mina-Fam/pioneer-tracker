@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, gamemap, lang, lines, plot, route, subprocess
 
-VERSION = '0.1.35'
+VERSION = '0.1.36'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -2166,7 +2166,7 @@ def gui():
         f = put(make(tk.Frame, body, kind), 'grid', row=body._n, columnspan=4, sticky='we', pady=(pad, 0)); body._n += 1; return f
 
     def crowded(*said, room=0):                   # long words in some languages: these buttons do not fit next to each other
-        w = tkfont.Font(font=('Segoe UI Semibold', 10)).measure; return room + sum(w(lang.tr(q)) + 20 for q in said) > WIDE - 40
+        w = tkfont.Font(font=('Segoe UI Semibold', 10)).measure; return room + sum(w(lang.tr(q)) + 18 for q in said) > WIDE - 24
 
     def small(where, text, cmd, on=False, **pack):
         bg, fg = (MAIN, '#ffffff') if on == 'main' else (SEL, FG) if on else (BTN, DIM)
@@ -2352,7 +2352,7 @@ def gui():
         for n, (k, text) in enumerate(kinds_): put(make(tk.Button, f, do=lambda k=k: (drawing.update(what=k), st8.update(box=None), changed()), text=text, bg=SEL if k == what else BTN, fg=OR if k == what else DIM, font=('Segoe UI', 10, 'bold'), pady=2), 'grid', column=n, row=0, sticky='we', padx=1)
         if st8['box']: box_words(c, nodes, links, st8['box'])
         elif boxes: tell(row(2), 'Green: stands already. Orange: only in part. Red: you are short of it.' if what == 'plan' else 'What is left over when every machine runs. Red: you are short of it.', DIM)
-        small(row(4), 'Factory plan', lambda: go(tab='PLAN'), 'main' if not making else False); st8['next'] = [('Flow', '')]
+        small(row(4), 'FACTORY', lambda: go(tab='PLAN'), 'main' if not making else False); st8['next'] = [('Flow', '')]
         return set()
 
     def sites_now(c):                             # the machines in the save, sorted into factories by where they stand
@@ -2431,7 +2431,7 @@ def gui():
                     title(word, size=10)
                     for i, _ in l: tell(row(1), f'{num(d[i])} {costs["names"].get(i) or i} a minute', '#8ab8ea' if i in wet else None)
         elif rows: tell(row(2), 'Belts go in at the bottom of a row and out at the top. Drag the rows where you want them.', DIM)
-        if not making: small(row(4), 'Factory plan', lambda: go(tab='PLAN'), 'main')
+        if not making: small(row(4), 'FACTORY', lambda: go(tab='PLAN'), 'main')
         if unfold(('plot', 'add'), 'Add a building'):
             f = row(2, 'grid'); columns(f, 4); name = lambda b: D['names'].get('Build_' + b) or D['names'].get(f'Build_{b}_C') or OTHER.get(b, b)
             def add_(b):
@@ -2938,11 +2938,11 @@ def gui():
                     small(f, 'Add stop', lambda new=new: add_stops([(todo[at_stop(m)][0] if at_stop(m) < len(todo) else len(t['stops']), x) for _, m, x in sorted(new, key=lambda a: a[0])]), side='right', padx=(4, 0)); copy_one(f, st['pos'], k)
                 elif not enough: tell(row(), 'None close to your route.', DIM)
             if power_: n = max(math.ceil(p / 30) for p in power_); tell(row(), f"{n} Biomass Burner{'s' * (n > 1)}, fuel and some Cable: {len(power_)} pod{'s need' if len(power_) > 1 else ' needs'} power, up to {max(power_)} MW")
-        at = me; tight = crowded('Skip', 'Copy', 'Go here', room=195)      # long words: the buttons get a line of their own
+        at = me
         for j, (i, x) in enumerate(todo):
             on_the_way(j)
             if not j: put(make(tk.Label, row(8), text='YOU ARE GOING HERE' if t.get('to') else 'NEXT STOP', bg='#fa9549', fg='#0b0d12', font=('Segoe UI', 10, 'bold'), padx=8, pady=1), 'pack', side='left')
-            f = row(8 if j else 2); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(at, x['pos']), DIM); f = row(2) if tight else f; small(f, 'Skip', lambda i=i: mark(i), side='right', padx=(4, 0)); copy_one(f, x['pos'], f'stop{i}'); j and small(f, 'Go here', lambda i=i: go_here(i), side='right', padx=(4, 0))
+            f = row(8 if j else 2); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(at, x['pos']), DIM); f = row(2) if crowded(f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", route.where(at, x['pos']), 'Skip', 'Copy', *['Go here'][:j]) else f; small(f, 'Skip', lambda i=i: mark(i), side='right', padx=(4, 0)); copy_one(f, x['pos'], f'stop{i}'); j and small(f, 'Go here', lambda i=i: go_here(i), side='right', padx=(4, 0))
             n = Counter()
             for q in x['items']: n[q[0]] += q[1]
             was_ = route.slots(bag, space) if space else 0; bag.update(n); more = route.slots(bag, space) - was_ if space else 0

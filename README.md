@@ -8,9 +8,17 @@ A small see-through window on top of Satisfactory that reads your save and tells
 
 **This is an early test version.** It has only been tried on one PC (Windows 11, Steam) so far. If something looks wrong, please open an issue.
 
-| Building | Factory | Drives | Coupons | Routes |
-|---|---|---|---|---|
-| ![Building](pictures/building.png) | ![Factory](pictures/factory.png) | ![Drives](pictures/drives.png) | ![Coupons](pictures/coupons.png) | ![Routes](pictures/routes.png) |
+| Map | Flow | Layout |
+|---|---|---|
+| ![Map](pictures/map.png) | ![Flow](pictures/flow.png) | ![Layout](pictures/layout.png) |
+
+| My factories | Coupons | Small map |
+|---|---|---|
+| ![My factories](pictures/factories.png) | ![Coupons](pictures/coupons.png) | ![Small map](pictures/small.png) |
+
+| Building | Factory | Drives | Routes |
+|---|---|---|---|
+| ![Building](pictures/building.png) | ![Factory](pictures/factory.png) | ![Drives](pictures/drives.png) | ![Routes](pictures/routes.png) |
 
 ## What it does
 
