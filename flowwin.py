@@ -14,7 +14,7 @@ class Flow:
 
     def __init__(self, r, tr, log, art, picked, moved):
         self.r, self.tr, self.log, self.art, self.picked, self.moved = r, tr, log, art, picked, moved
-        self.pics, self.nodes, self.lines, self.at, self.via, self.put = {}, {}, [], {}, {}, {}; self.key = self.shape = self.chosen = self.wait = self.hold = self.hot = None; self.on = False; self.x = self.y = 0; self.k = 1
+        self.pics, self.nodes, self.lines, self.at, self.via, self.put = {}, {}, [], {}, {}, {}; self.key = self.shape = self.chosen = self.wait = self.hold = self.hot = None; self.on = self.free = False; self.x = self.y = 0; self.k = 1
         f = self.f = tk.Frame(r); f.columnconfigure(0, weight=1); f.rowconfigure(0, weight=1)
         c = self.c = tk.Canvas(f, highlightthickness=0, bg='#0e1016', cursor='fleur', width=300, height=300); c.grid(row=0, column=0, sticky='nswe'); self.b = {}
         self.top = tk.Frame(c, bg='#0e1016'); self.top.place(relx=1, x=-6, y=6, anchor='ne')
@@ -28,13 +28,14 @@ class Flow:
         bg, btn, sel, fg, dim = look; self.f.config(bg=bg); self.foot.config(bg=bg, fg=dim, font=font(('Segoe UI Semibold', 9)))
         for b in self.b.values(): b.config(bg=btn, fg=fg, activebackground=sel, activeforeground=fg, font=font(('Segoe UI Semibold', 9)), text=self.tr(b.said))
 
-    def show(self, key, nodes, lines, put, chosen, empty):
-        """nodes: {id: {kind, art, name, more: [text], edge}}, lines: [(from, to, text, wet, short)], put: {id: [x, y]} moved by hand, chosen: the box that is lit, empty: what to say when there is nothing."""
+    def show(self, key, nodes, lines, put, chosen, empty, fixed=None):
+        """nodes: {id: {kind, art, name, more: [text], edge}}, lines: [(from, to, text, wet, short)], put: {id: [x, y]} moved by hand, chosen: the box that is lit, empty: what to say when there is nothing, fixed: {id: (x, y)} when the boxes stand like on the map."""
         shape = (key, tuple(sorted(nodes)), tuple(sorted({(a, b) for a, b, *_ in lines})))
-        if shape != self.shape:
+        if fixed is not None: self.fit = self.fit or key != self.key or len(nodes) != len(self.nodes); self.at, self.via, self.shape, self.key = fixed, {}, None, key
+        elif shape != self.shape:
             cols, via = flow.places(nodes, [(a, b, 0, 0) for a, b, *_ in lines]); self.at = {k: (x * COL, y * ROW) for k, (x, y) in cols.items()}; self.via = {w: [(x * COL, y * ROW) for x, y in l] for w, l in via.items()}
             self.fit = self.fit or key != self.key or len(nodes) != len(self.nodes); self.shape, self.key = shape, key
-        self.nodes, self.lines, self.put, self.chosen, self.empty, self.on = nodes, lines, put, chosen, empty, True; self.later()
+        self.nodes, self.lines, self.put, self.chosen, self.empty, self.on = nodes, lines, put, chosen, empty, True; self.free = fixed is not None; self.later()
 
     def hide(self): self.on = False; self.c.delete('all'); self.pics.clear(); self.fit = True
     def room(self): return max(50, self.c.winfo_width()), max(50, self.c.winfo_height())
@@ -82,6 +83,12 @@ class Flow:
             except tk.TclError: self.pics[name, small] = None
         return self.pics[name, small]
 
+    def across(self, a, b, ends):                 # a belt between two boxes that stand anywhere: from the side that looks at the other one
+        (x, y), (p, q) = self.spot(a), self.spot(b); dx, dy = p - x, q - y; at, to = ends[0][1] - y, ends[1][1] - q
+        if abs(dx) > W * 1.05 or abs(dx) * H > abs(dy) * W:
+            s = 1 if dx > 0 else -1; u, v = x + (W if s > 0 else 0), p + (0 if s > 0 else W); m = abs(v - u) / 2; return [(u, y + at), (u + s * m, y + at), (v - s * m, q + to), (v, q + to)], (-12 * s, -6, -12 * s, 6)
+        s = 1 if dy > 0 else -1; u, v = y + (H if s > 0 else 0), q + (0 if s > 0 else H); m = abs(v - u) / 2; f, g = x + W * (.2 + .6 * at / H), p + W * (.2 + .6 * to / H); return [(f, u), (f, u + s * m), (g, v - s * m), (g, v)], (-6, -12 * s, 6, -12 * s)
+
     def draw(self):
         self.wait = None
         if not self.on: return
@@ -100,10 +107,12 @@ class Flow:
         for n, (a, b, *_) in sorted(enumerate(self.lines), key=lambda x: self.spot(x[1][0])[1]): ends[n].append(door(b, 0))
         for n, (a, b, said, wet, short) in sorted(enumerate(self.lines), key=lambda x: lit in x[1][:2]):
             (x, y), (p, q) = ends[n]; way = [] if a in self.put or b in self.put else [v for u, t in self.via.get((a, b), []) for v in ((u + 6, t + H / 2), (u + W - 6, t + H / 2))]
-            bow = max(30, min(90, abs(p - x) / 2)); pts = [(x, y), (x + bow, y), *way, (p - bow, q), (p - 9, q)]; flat = [v for u, t in pts for v in (X(u), Y(t))]; on = lit in (a, b); col = SHORT if short else PIPE if wet else BELT
+            bow = max(30, min(90, abs(p - x) / 2)); pts = [(x, y), (x + bow, y), *way, (p - bow, q), (p - 9, q)]; tip = (-12, -6, -12, 6)
+            if self.free: pts, tip = self.across(a, b, ends[n])
+            (x, y), (p, q) = pts[0], pts[-1] if self.free else (p, q); flat = [v for u, t in pts for v in (X(u), Y(t))]; on = lit in (a, b); col = SHORT if short else PIPE if wet else BELT
             if lit and not on: col = '#343843'
             c.create_line(*flat, smooth=True, fill='#07080b', width=max(3, 9 * z)); c.create_line(*flat, smooth=True, fill=col, width=max(1, (5 if on else 4) * z))
-            c.create_polygon(X(p), Y(q), X(p - 12), Y(q - 6), X(p - 12), Y(q + 6), fill=col)
+            c.create_polygon(X(p), Y(q), X(p + tip[0]), Y(q + tip[1]), X(p + tip[2]), Y(q + tip[3]), fill=col)
             if z >= .5 and (not lit or on):
                 if way: u, t = way[0]; u += W / 2
                 else: u, t = (x + p) / 2, (y + q) / 2

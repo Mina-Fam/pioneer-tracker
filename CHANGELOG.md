@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.37
+
+- ROUTES change while you play. After every save the route looks at where you are and at the slots you have left, and plans the rest again when that is better.
+- ROUTES: when your pockets are full it sends you to the closest storage. Empty them and save, then the route goes on from there, maybe in another direction.
+- ROUTES: everything that lies at a stop counts for your slots, not only what you asked for. You can turn that off.
+- ROUTES know about height. Cliffs and high spots cost more, less with a jetpack or with ramps. It says how much Concrete the ramps take.
+- ROUTES: stops that are far away for very little are left out.
+- FLOW, My factory now: your real belts with their real Mk., and every box where it stands on the map. It says which belt holds a machine back, which machine has no recipe and what does not come in on a belt.
+- In a world with more players it now looks at your own pockets and position.
+
 ## 0.1.36
 
 - ROUTES: the buttons of a stop stay next to it when they fit, and only take a line of their own when they do not.

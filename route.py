@@ -1,6 +1,7 @@
 """Loot routes for the Satisfactory tracker: what is still out there, the best trip, and markers in a copy of the save.
 loot.json holds every loot spot of the map (facts taken from github.com/GreyHak/sat_sav_parse, game version 1.2)."""
 import base64, hashlib, json, math, os, re, struct, time, uuid, zlib
+from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLLECT = ['Mercer Sphere', 'Somersloop', 'Blue Power Slug', 'Yellow Power Slug', 'Purple Power Slug', 'Crash Pod']
@@ -14,12 +15,21 @@ def load():
     return [(k, n, (x, y, z), name, info) for k, v in d.items() for n, x, y, z, name, info in v]
 
 
-def look(s, loot):
-    """(taken names, seen names, player position in metres) from an unpacked save."""
+def mine(objs, sid):
+    """Which of the players in the save is the one with this Steam number: 'Char_Player_C_123', or None if the save does not say."""
+    if not sid: return None
+    for n, actor, d in objs:
+        if actor and b'PlayerState' in n and int(sid).to_bytes(8, 'little') in d:
+            m = re.search(rb'mOwnedPawn\0.{0,200}?\.(Char_Player_C_\d+)\0', d, re.S) or re.search(rb'\.(Char_Player_C_\d+)\0', d)
+            if m: return m.group(1).decode()
+
+
+def look(s, loot, who=None):
+    """(taken names, seen names, player position in metres) from an unpacked save. who: which player, None = the first one."""
     there, me = set(), None
     for m in re.finditer(rb'/(?:Game|Script)/[^\0]+\0....[^\0]+\0....Persistent_Level:PersistentLevel\.([^\0]+)\0', s, re.S):
         n = m.group(1).decode('latin1'); there.add(n)
-        if n.startswith('Char_Player') and me is None: me = tuple(v / 100 for v in struct.unpack_from('<3f', s, m.end() + 24))
+        if n.startswith('Char_Player') and (n == who if who else me is None): me = tuple(v / 100 for v in struct.unpack_from('<3f', s, m.end() + 24))
     named = {x.decode('latin1') for x in re.findall(rb'Persistent_Level:PersistentLevel\.([^\0]+)(?=\0)', s)}
     names = {l[3] for l in loot}
     return names & named - there, names & named, me
@@ -60,6 +70,16 @@ def standing(s):
     return out
 
 
+def everything(s):
+    """{name: position in metres} of every building in an unpacked save."""
+    out = {}
+    for m in re.finditer(rb'Persistent_Level\0....Persistent_Level:PersistentLevel\.(Build_\w+?_C_\d+)\0', s, re.S):
+        if m.end() + 36 <= len(s):
+            p = tuple(v / 100 for v in struct.unpack_from('<3f', s, m.end() + 24))
+            if all(abs(v) < 6000 for v in p) and any(p): out[m.group(1).decode()] = p
+    return out
+
+
 def together(places, far):
     """[[name]] of what stands closer than far metres to another one of its group, the biggest group first."""
     cell = {}                                     # only looks at the squares next to it, so thousands of machines are no problem
@@ -84,6 +104,12 @@ def load_nodes():
 
 def world_nodes(objs, normal):
     """([(resource, purity, position)] nobody uses yet, how many are different from a normal world): a world with other nodes or purity has that written on each node."""
+    used, other = in_use(objs, normal)
+    return [v for k, v in {**normal, **other}.items() if k not in used], sum(v[:2] != normal[k][:2] for k, v in other.items())
+
+
+def in_use(objs, normal):
+    """(the names of nodes with a miner on them, {node: (resource, purity, position)} of the ones this world has changed)."""
     used, other = set(), {}
     for name, _, d in objs:
         m = re.search(rb'mExtractableResource\0.{0,200}?PersistentLevel\.(\w+)\0', d, re.S)
@@ -93,7 +119,7 @@ def world_nodes(objs, normal):
             a, p = re.search(rb'mResourceClassOverride\0.{0,300}?\.Desc_(\w+)_C\0', d, re.S), re.search(rb'mPurityOverride\0.{0,200}?RP_(\w+)\0', d, re.S)
             a, p = a and a.group(1).decode(), p and {'inpure': 0, 'impure': 0, 'normal': 1, 'pure': 2}.get(p.group(1).decode().lower())
             if a or p is not None: other[n] = (a or normal[n][0], normal[n][1] if p is None else p, normal[n][2])
-    return [v for k, v in {**normal, **other}.items() if k not in used], sum(v[:2] != normal[k][:2] for k, v in other.items())
+    return used, other
 
 
 SORTS = ['Best', 'Closest', 'Most']
@@ -235,8 +261,8 @@ def where(a, b):
 FOES = ['No monsters', 'Small ones only', 'No elites', 'Any monsters']
 
 
-def stops_for(loot, taken, want, nogas, norad=False, foes=3):
-    """Join spots that are close together. Returns stops and how many spots were left out, by reason. foes = the hardest monsters that are fine: 0 none, 1 small, 2 tough, 3 all."""
+def stops_for(loot, taken, want, nogas, norad=False, foes=3, grab=False):
+    """Join spots that are close together. Returns stops and how many spots were left out, by reason. foes = the hardest monsters that are fine: 0 none, 1 small, 2 tough, 3 all. grab: whoever is there takes everything that lies there, so it all counts."""
     left, out, stops = [l for l in loot if l[0] in want and l[3] not in taken], {'gas': 0, 'radiation': 0, 'monsters': 0}, []
     for k, n, pos, name, info in sorted(left, key=lambda l: l[2]):
         if nogas and info.get('gas'): out['gas'] += 1; continue
@@ -245,30 +271,59 @@ def stops_for(loot, taken, want, nogas, norad=False, foes=3):
         for st in stops:
             if dist(st['pos'], pos) <= JOIN: st['items'].append((k, n, name, info)); break
         else: stops.append({'pos': pos, 'items': [(k, n, name, info)]})
+    if grab:
+        cell = {}
+        for st in stops: cell.setdefault((st['pos'][0] // JOIN, st['pos'][1] // JOIN), []).append(st)
+        for k, n, pos, name, info in loot:
+            if k in want or k == 'Crash Pod' or name in taken or nogas and info.get('gas') or norad and info.get('rad') or max((f[1] for f in info.get('foes', ())), default=0) > foes: continue
+            near = min(((dist(st['pos'], pos), n_, st) for n_, st in enumerate(st for x in (-1, 0, 1) for y in (-1, 0, 1) for st in cell.get((pos[0] // JOIN + x, pos[1] // JOIN + y), ()))), default=None, key=lambda q: q[:2])
+            if near and near[0] <= JOIN: near[2]['items'].append((k, n, name, info))
     return stops, out
 
 
 def got(stops, want):
-    c = dict.fromkeys(want, 0)
+    c = Counter(dict.fromkeys(want, 0))
     for st in stops:
         for i in st['items']: c[i[0]] += i[1]
     return c
 
 
-def tour_len(start, stops, back):
-    p = [start] + [s['pos'] for s in stops] + ([start] if back else [])
-    return sum(map(dist, p, p[1:]))
+def way(a, b, climb=0):
+    """Metres from a to b. climb: how many metres a metre straight up counts for, on top of a normal slope that you just walk."""
+    d = dist(a, b); return d + climb * max(0, abs(b[2] - a[2]) - .3 * math.hypot(b[0] - a[0], b[1] - a[1])) if climb else d
 
 
-def tidy(start, tour, back):
+def raised(stops, points, near=150):
+    """Writes on every stop how many metres it stands above what is known around it ('high'): on a rock or a cliff. The game does not say what the ground looks like, only where things lie."""
+    cell = {}
+    for p in points: cell.setdefault((p[0] // near, p[1] // near), []).append(p)
+    for st in stops:
+        q = st['pos']; l = []
+        for p in (p for x in (-1, 0, 1) for y in (-1, 0, 1) for p in cell.get((q[0] // near + x, q[1] // near + y), ())):
+            d = math.hypot(p[0] - q[0], p[1] - q[1])
+            if 8 < d <= near: l.append(max(0, q[2] - p[2] - .4 * d))
+        l.sort(); st['high'] = l[len(l) // 2] if len(l) > 1 and l[len(l) // 2] > 8 else 0
+
+
+def steep(start, stops):
+    """[metres that are too steep to walk up on the way to each stop]: what you need ramps or a jetpack for."""
+    p = [start] + [s['pos'] for s in stops]; return [max(st.get('high', 0), u if (u := b[2] - a[2] - .3 * math.hypot(b[0] - a[0], b[1] - a[1])) > 8 else 0) for a, b, st in zip(p, p[1:], stops)]
+
+
+def tour_len(start, stops, back, home=None, climb=0):
+    p = [start] + [s['pos'] for s in stops] + ([home or start] if back else [])
+    return sum(way(a, b, climb) for a, b in zip(p, p[1:])) + climb * sum(s.get('high', 0) for s in stops)
+
+
+def tidy(start, tour, back, home=None, climb=0):
     """2-opt and moving single stops until nothing gets shorter."""
-    P = [start] + [s['pos'] for s in tour]; order = list(range(1, len(P))); n = len(order)
-    D = [[dist(a, b) for b in P] for a in P]
+    P = [start] + [s['pos'] for s in tour] + [home or start]; order = list(range(1, len(P) - 1)); n = len(order)
+    D = [[way(a, b, climb) for b in P] for a in P]
     def edge(a, b): return 0 if a is None or b is None else D[a][b]
     better = True
     while better:
         better = False
-        o = [0] + order + [0 if back else None]
+        o = [0] + order + [n + 1 if back else None]
         for i in range(1, n):
             for j in range(i + 1, n + 1):
                 if edge(o[i - 1], o[j]) + edge(o[i], o[j + 1]) < edge(o[i - 1], o[i]) + edge(o[j], o[j + 1]) - 1e-6:
@@ -286,20 +341,21 @@ def slots(count, room):
     return sum(math.ceil(max(0, n - room['part'].get(k, 0)) / room['size'].get(k, 1)) for k, n in count.items() if n)
 
 
-def best_route(stops, want, start, limit, back, room=None):
-    """Most of what is wanted within limit metres (None = no limit) and the free inventory slots (room, None = do not count); among equals the shortest. want: {kind: amount, 0 = all}."""
-    total = got(stops, want); goal = {k: min(a or total[k], total[k]) for k, a in want.items()}
+def best_route(stops, want, start, limit, back, room=None, home=None, climb=0, worth=False):
+    """Most of what is wanted within limit metres (None = no limit) and the free inventory slots (room, None = do not count); among equals the shortest. want: {kind: amount, 0 = all}.
+    home: where it ends when it goes back, None = the start. climb: see way(). worth: leave out stops that cost far more way than the others for what they give."""
+    home = home or start; total = got(stops, want); goal = {k: min(a or total[k], total[k]) for k, a in want.items()}
     def score(c): return sum(min(c[k], goal[k]) / goal[k] for k in goal if goal[k])
     full = sum(1 for k in goal if goal[k]); limit = limit or math.inf
     answers = []
     if room: stops = [s for s in stops if slots(got([s], want), room) <= room['free']]
     for power, heavy in [(.6, 0), (1, 0), (1.6, 0)] + ([(1, 60), (1, 400)] if room else []):      # heavy: how much a used slot counts against a stop, in metres
-        tour, c, packed = [], dict.fromkeys(want, 0), False
+        tour, c, packed = [], Counter(dict.fromkeys(want, 0)), False
         for _ in range(3):
-            before = [id(s) for s in tour]; used = set(before); length = tour_len(start, tour, back)
-            pool = [s for s in stops if id(s) not in used and dist(start, s['pos']) * (2 if back else 1) <= limit]
+            before = [id(s) for s in tour]; used = set(before); length = tour_len(start, tour, back, home, climb)
+            pool = [s for s in stops if id(s) not in used and way(start, s['pos'], climb) + (way(s['pos'], home, climb) if back else 0) <= limit]
             END = object(); path = [start] + [s['pos'] for s in tour] + [END]
-            def d(a, b): return (dist(a, start) if back else 0) if b is END else dist(a, b)
+            def d(a, b): return (way(a, home, climb) if back else 0) if b is END else way(a, b, climb)
             def spot(q, edges): return min(((d(a, q) + d(q, b) - d(a, b), n) for n, (a, b) in enumerate(edges)), key=lambda t: t[0])
             def edges(): return list(zip(path, path[1:]))
             E = edges(); near = []                     # per stop: cheapest place to fit it in, kept up to date instead of redone
@@ -307,22 +363,23 @@ def best_route(stops, want, start, limit, back, room=None):
             while len(tour) < MOST and score(c) < full - 1e-9:
                 pick = None
                 for e in near:
-                    if length + e[0] > limit: continue
+                    more = e[0] + climb * e[2].get('high', 0)
+                    if length + more > limit: continue
                     gain = extra = 0
                     for i in e[2]['items']:
                         k = i[0]
-                        if goal[k] > c[k]: gain += min(i[1], goal[k] - c[k]) / goal[k]
+                        if goal.get(k, 0) > c[k]: gain += min(i[1], goal[k] - c[k]) / goal[k]
                     if gain > 0:
                         if room:
-                            c2 = dict(c)
+                            c2 = Counter(c)
                             for i in e[2]['items']: c2[i[0]] += i[1]
                             extra = slots(c2, room) - slots(c, room)
                             if slots(c2, room) > room['free']: packed = True; continue
-                        v = gain ** power / (e[0] + 15 + heavy * extra)
+                        v = gain ** power / (more + 15 + heavy * extra)
                         if pick is None or v > pick[0]: pick = (v, e)
                 if not pick: break
                 add, (a, b), s = pick[1]; q = s['pos']; j = next(n for n in range(len(path) - 1) if path[n] is a and path[n + 1] is b)
-                path.insert(j + 1, q); tour.insert(j, s); length += add; near = [e for e in near if e[2] is not s]; E = edges()
+                path.insert(j + 1, q); tour.insert(j, s); length += add + climb * s.get('high', 0); near = [e for e in near if e[2] is not s]; E = edges()
                 for i in s['items']: c[i[0]] += i[1]
                 for e in near:
                     p = e[2]['pos']
@@ -334,11 +391,20 @@ def best_route(stops, want, start, limit, back, room=None):
             for s in sorted(tour, key=lambda s: sum(i[1] for i in s['items'])):      # drop stops that turned out not to be needed
                 t = [x for x in tour if x is not s]; c2 = got(t, want)
                 if score(c2) >= now - 1e-9: tour, c = t, c2
-            tour = tidy(start, tour, back)
+            tour = tidy(start, tour, back, home, climb)
             if [id(s) for s in tour] == before: break
-        answers.append((-round(score(c), 6), tour_len(start, tour, back), len(answers), tour, packed))
-    _, length, _, tour, packed = min(answers, key=lambda a: a[:3]); c = got(tour, want)
-    return {'slots': slots(c, room) if room else None, 'packed': packed and score(c) < full - 1e-9, 'stops': tour, 'length': length, 'got': got(tour, want), 'left': total, 'goal': goal}
+        answers.append((-round(score(c), 6), tour_len(start, tour, back, home, climb), len(answers), tour, packed))
+    _, _, _, tour, packed = min(answers, key=lambda a: a[:3]); cut = 0
+    while worth and len(tour) > 2:                # what a person would do: not a kilometre more for ten plates
+        all_ = tour_len(start, tour, back, home, climb) + 60 * len(tour); now = score(got(tour, want)); worst = None
+        for s in tour:
+            t = [x for x in tour if x is not s]; less = now - score(got(t, want)); more = all_ - tour_len(start, t, back, home, climb) - 60 * len(t)
+            if more > 250 and less / more < .3 * now / all_ and (worst is None or less / more < worst[0]): worst = less / more, t
+        if not worst: break
+        tour = worst[1]; cut += 1
+    if cut: tour = tidy(start, tour, back, home, climb)
+    c = got(tour, want); length = tour_len(start, tour, back, home)
+    return {'cut': cut, 'up': steep(start, tour), 'slots': slots(c, room) if room else None, 'packed': packed and score(c) < full - 1e-9, 'stops': tour, 'length': length, 'got': c, 'left': total, 'goal': goal}
 
 
 def warnings(st, have=None):
@@ -433,10 +499,14 @@ def add_markers(path, stops, unpack, objects, magic, again=None):
 def main():                                       # the tracker asks for a route here, in a program of its own, so its buttons never wait
     import sys
     q = json.loads(sys.stdin.buffer.read()); me = tuple(q['me'])
-    stops, gas = stops_for(load(), set(q['taken']), q['want'], q['nogas'], q.get('norad'), q.get('foes', 3))
-    room = q.get('room'); a = best_route(stops, q['want'], me, q['km'] * 1000, q['back'], room)
-    same = not q['km'] or all(a['got'][k] >= g for k, g in a['goal'].items())
-    full = None if same else best_route(stops, q['want'], me, None, q['back'], room)
+    ways = {'home': q.get('home') and tuple(q['home']), 'climb': q.get('climb', 0)}; loot, taken = load(), set(q['taken'])
+    stops, gas = stops_for(loot, taken, q['want'], q['nogas'], q.get('norad'), q.get('foes', 3), q.get('grab'))
+    points = [l[2] for l in loot] + [n[2] for n in load_nodes().values()]; raised(stops, points)
+    room = q.get('room'); a = best_route(stops, q['want'], me, q['km'] * 1000, q['back'], room, **ways, worth=q.get('worth', False))
+    if q.get('grab') and not a['stops']:          # not everything fits anywhere: then only what is wanted
+        stops, gas = stops_for(loot, taken, q['want'], q['nogas'], q.get('norad'), q.get('foes', 3)); raised(stops, points); a = best_route(stops, q['want'], me, q['km'] * 1000, q['back'], room, **ways, worth=q.get('worth', False))
+    same = not q['km'] and not a['cut'] or all(a['got'][k] >= g for k, g in a['goal'].items())
+    full = None if same else best_route(stops, q['want'], me, None, q['back'], room, **ways)
     near = min((dist(me, x['pos']) for x in stops), default=None)
     try: sys.stdout.buffer.write(json.dumps([a, full, gas, near]).encode()); sys.stdout.flush()
     except OSError: os._exit(0)                   # the window was closed meanwhile: nobody is waiting for it

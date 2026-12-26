@@ -134,6 +134,29 @@ class Routes(unittest.TestCase):
         stops, _ = route.stops_for(route.load(), set(), want, True); a = route.best_route(stops, want, me, 6000, True)
         self.assertTrue(a['stops']); self.assertLessEqual(a['length'], 6000); self.assertAlmostEqual(a['length'], route.tour_len(me, a['stops'], True))
 
+    def test_everything_at_a_stop_counts(self):
+        loot = [('Rotor', 5, (100, 0, 0), 'a', {}), ('Wire', 200, (110, 0, 0), 'b', {}), ('Cable', 50, (900, 0, 0), 'c', {})]
+        one, both = (route.stops_for(loot, set(), {'Rotor': 0}, False, grab=g)[0] for g in (False, True))
+        self.assertEqual([[i[0] for i in s['items']] for s in one + both], [['Rotor'], ['Rotor', 'Wire']])
+        space = {'free': 1, 'size': {'Rotor': 100, 'Wire': 100, 'Cable': 100}, 'part': {}}
+        self.assertTrue(route.best_route(one, {'Rotor': 0}, (0, 0, 0), None, True, space)['stops']); self.assertFalse(route.best_route(both, {'Rotor': 0}, (0, 0, 0), None, True, space)['stops'])
+
+    def test_climbs_and_far_stops(self):
+        stop = lambda x, z, n: {'pos': (x, 0, z), 'items': [('Rotor', n, f'{x}{z}', {})]}; me = (0, 0, 0)
+        self.assertEqual(route.way(me, (100, 0, 25), 5), route.dist(me, (100, 0, 25))); self.assertGreater(route.way(me, (100, 0, 90), 5), 400)      # a normal slope, a cliff
+        flat = route.best_route([stop(300, 0, 10), stop(-250, 200, 10)], {'Rotor': 10}, me, None, True, climb=12)['stops']; self.assertEqual([s['pos'][0] for s in flat], [300])
+        near = [stop(100 * i, 0, 50) for i in range(1, 5)]; a = route.best_route(near + [stop(-4000, 0, 1)], {'Rotor': 0}, me, None, True, worth=True); self.assertEqual((len(a['stops']), a['cut']), (4, 1))
+
+    def test_which_player(self):
+        sid = 76561190000000001; o = lambda who, i: (b'P.BP_PlayerState_C_' + who, True, b'x' + i.to_bytes(8, 'little') + b'mOwnedPawn\0' + b'Map.PersistentLevel.Char_Player_C_' + who + b'\0')
+        two = [o(b'11', sid + 1), o(b'22', sid)]; self.assertEqual(route.mine(two, str(sid)), 'Char_Player_C_22'); self.assertIsNone(route.mine(two, str(sid + 5))); self.assertIsNone(route.mine(two, None))
+
+    def test_real_belts(self):
+        rec = DRIVES['recipes']; net = {'belts': [('Build_MinerMk1_C_1', 'Build_SmelterMk1_C_1', 1), ('Build_SmelterMk1_C_1', 'Build_StorageContainerMk1_C_1', 2)], 'pipes': [], 'dig': {'Build_MinerMk1_C_1': ('n', 2)}}
+        std = next(k for k, v in rec.items() if [i for i, _ in v['out']] == ['IronIngot'] and [i for i, _ in v['in']] == ['OreIron']); where = {n: (i * 20, 0, 0) for i, n in enumerate(('Build_MinerMk1_C_1', 'Build_SmelterMk1_C_1', 'Build_StorageContainerMk1_C_1'))}
+        boxes, links = T.real.flow(net, {'Build_SmelterMk1_C_1': ('Build_SmelterMk1_C', std, 1)}, where, {'n': ('OreIron', 1, (0, 0, 0))}, rec)
+        self.assertEqual(sorted(b['kind'] for b in boxes.values()), ['end', 'make', 'ore']); self.assertEqual({(x[2], x[5]) for x in links}, {('OreIron', 1), ('IronIngot', 2)}); self.assertAlmostEqual(next(x[3] for x in links if x[2] == 'IronIngot'), 30)
+
     def test_somersloops_in_a_factory(self):
         std = T.drives.Rater(DRIVES).std; f = lambda loops: T.factory({'IronPlateReinforced': 10}, DRIVES, std, DRIVES['watts'], loops=loops); a, b = f(()), f(['IronPlateReinforced'])
         self.assertAlmostEqual(b[1]['OreIron'], a[1]['OreIron'] / 2); self.assertAlmostEqual(b[0][0][4], a[0][0][4] / 2)      # half the ore, half the machines
