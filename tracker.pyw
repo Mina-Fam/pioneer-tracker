@@ -795,8 +795,8 @@ def basic_parts(rows, c, costs, recipes):
 
 
 def next_coupon(n):
-    """Points the coupon after n coupons costs. Checked with a save: 281,616 points is 31 coupons, 81,000 DNA points is 20."""
-    return 250 * (n // 3) ** 2 + 1000
+    """Points the coupon after n coupons costs. The running game says 500, 1,000, 1,500, 2,750, 4,000, 5,250, 7,250 ... points in all. Checked with a save: 281,616 points is 31 coupons, 81,000 DNA points is 20."""
+    return 250 * (n // 3) ** 2 + 1000 if n > 2 else 500
 
 
 def coupon_state(points):
