@@ -117,6 +117,22 @@ class Languages(unittest.TestCase):
         T.lang.use('en'); self.assertEqual(T.lang.tr('Saved'), 'Saved')
 
 
+class Land(unittest.TestCase):
+    """The realistic look of the map, on a map of 64 x 64: left water, right land, the lowest rows nothing."""
+    def setUp(self): self.n = T.land.N; T.land.N = 64
+    def tearDown(self): T.land.N = self.n
+
+    def test_paint(self):
+        plain = b''.join(bytes((20, 22, 28) if y > 50 else (70, 100, 130) if x < 32 else (140, 138, 130)) for y in range(64) for x in range(64))
+        out = T.land.paint(plain, ['J' * 8 + 'O' * 8] * 16); at = lambda x, y: tuple(out[(y * 64 + x) * 3:][:3])
+        self.assertEqual(len(out), len(plain)); r, g, b = at(4, 20); self.assertGreater(b, r + 40)
+        r, g, b = at(58, 20); self.assertGreater(g, b); r, g, b = at(58, 62); self.assertGreater(b, r)
+
+    def test_biomes(self):
+        l = T.land.read(os.path.join(HERE, 'biomes.txt')); self.assertEqual((len(l), {len(x) for x in l}), (T.land.GRID, {T.land.GRID}))
+        self.assertLessEqual(set(''.join(l)), set('.') | {chr(65 + i) for i in range(len(T.land.LAND))}); self.assertGreater(len(set(''.join(l))), 12)
+
+
 class RightToLeft(unittest.TestCase):
     def tearDown(self): T.lang.now = 'en'
 

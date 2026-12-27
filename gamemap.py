@@ -420,7 +420,9 @@ class Picture:
         self.c = ctypes; V, I = ctypes.c_void_p, ctypes.c_int; g = self.g = ctypes.WinDLL('gdi32')
         for name, res, args in (('CreateCompatibleDC', V, [V]), ('CreateDIBSection', V, [V, V, w.UINT, V, V, w.DWORD]), ('SelectObject', V, [V, V]), ('DeleteObject', I, [V]), ('DeleteDC', I, [V]), ('SetStretchBltMode', I, [V, I]), ('SetBrushOrgEx', I, [V, I, I, V]), ('StretchBlt', I, [V] + [I] * 4 + [V] + [I] * 4 + [w.DWORD]), ('PatBlt', I, [V] + [I] * 4 + [w.DWORD])):
             f = getattr(g, name); f.restype, f.argtypes = res, args
-        self.dc, self.bmp, self.old, bits = self.sheet(PIXELS, PIXELS); self.unpack(path, bits); self.out = None
+        with open(path, 'rb') as f: h = f.read(24)
+        self.n = int.from_bytes(h[16:20], 'big') if h[1:4] == b'PNG' else PIXELS      # the painted one (land.py) is smaller
+        self.dc, self.bmp, self.old, bits = self.sheet(self.n, self.n); self.unpack(path, bits); self.out = None
 
     def sheet(self, wide, high):
         c = self.c; dc = self.g.CreateCompatibleDC(None); bits = c.c_void_p(); bmp = self.g.CreateDIBSection(dc, struct.pack('<IiiHHIIiiII', 40, wide, -high, 1, 24, 0, 0, 0, 0, 0, 0), 0, c.byref(bits), None, 0)
@@ -439,7 +441,7 @@ class Picture:
             if r < 0: raise OSError('no WIC')
             made.append(f); name = c.create_unicode_buffer(path)
             d = new(f, 3, c.addressof(name), None, c.c_uint32(0x80000000), c.c_int(0)); frame = new(d, 13, c.c_uint(0)); conv = new(f, 10); rgb = c.create_string_buffer(guid('6fddc324-4e03-4bfe-b185-3d77768dc90d'), 16)
-            call(conv, 8, frame, c.addressof(rgb), c.c_int(0), None, c.c_double(0), c.c_int(0)); call(conv, 7, None, c.c_uint(PIXELS * 3), c.c_uint(PIXELS * PIXELS * 3), bits)
+            call(conv, 8, frame, c.addressof(rgb), c.c_int(0), None, c.c_double(0), c.c_int(0)); call(conv, 7, None, c.c_uint(self.n * 3), c.c_uint(self.n * self.n * 3), bits)
         finally:
             for p in reversed(made): c.WINFUNCTYPE(c.c_ulong, V)(c.cast(c.cast(p, c.POINTER(V))[0], c.POINTER(V))[2])(p)
             if again >= 0: ole.CoUninitialize()
@@ -447,8 +449,8 @@ class Picture:
     def view(self, x, y, scale, wide, high):
         """A picture for tkinter: wide x high pixels (wide in steps of 4), x and y = metres at the top left corner, scale = metres in a pixel."""
         if not self.out or self.out[0] != (wide, high): self.drop(); self.out = (wide, high), *self.sheet(wide, high)
-        _, dc, _, _, bits = self.out; k = SIZE / PIXELS; self.g.PatBlt(dc, 0, 0, wide, high, 0x42)
-        a, b = max(0, int((x - WEST) / k)), max(0, int((y - NORTH) / k)); e, f = min(PIXELS, int((x + wide * scale - WEST) / k) + 2), min(PIXELS, int((y + high * scale - NORTH) / k) + 2)
+        _, dc, _, _, bits = self.out; k = SIZE / self.n; self.g.PatBlt(dc, 0, 0, wide, high, 0x42)
+        a, b = max(0, int((x - WEST) / k)), max(0, int((y - NORTH) / k)); e, f = min(self.n, int((x + wide * scale - WEST) / k) + 2), min(self.n, int((y + high * scale - NORTH) / k) + 2)
         if e > a and f > b:
             p, q, s, t = (round((v * k + o - z) / scale) for v, o, z in ((a, WEST, x), (b, NORTH, y), (e, WEST, x), (f, NORTH, y)))
             self.g.SetStretchBltMode(dc, 4); self.g.SetBrushOrgEx(dc, 0, 0, None); self.g.StretchBlt(dc, p, q, s - p, t - q, self.dc, a, b, e - a, f - b, 0x00CC0020)

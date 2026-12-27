@@ -4,7 +4,7 @@ Fan-made, not made or endorsed by Coffee Stain Studios. License: GPL-3.0, see LI
 import calendar, glob, json, math, os, platform, re, struct, sys, threading, time, traceback, types, webbrowser, zlib
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import drives, gamemap, lang, lines, live, plot, real, route, subprocess
+import drives, gamemap, land, lang, lines, live, plot, real, route, subprocess
 
 VERSION = '0.1.38'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
@@ -1244,7 +1244,7 @@ def gui():
     spot = {'kind': None, 'sort': 'Best', **(cfg.get('spot') or {})}
     trip = {'want': {}, 'km': 3, 'back': True, 'nogas': True, 'norad': False, 'foes': 3, 'space': 'now', 'pods': True, 'grab': True, 'build': True, 'route': None, **(cfg.get('trip') or {})}; trip['space'] = 'empty' if trip['space'] == 'off' else trip['space']      # not counting the slots gave routes nobody could carry
     routes = cfg.get('routes') or {'done': [], 'half': []}; worlds = cfg.get('worlds') or {}      # finished routes (short), and the ones that were stopped halfway (whole)
-    chart = cfg.get('map') or {}; chart = {'on': [x for x in chart['on'] if isinstance(x, str)] if isinstance(chart.get('on'), list) else ['me', 'route'], 'at': chart.get('at'), 'wide': chart['wide'] if type(chart.get('wide')) is int else 720, 'high': chart['high'] if type(chart.get('high')) is int else None}      # the map: what is on it, where you look, how big the tracker is there
+    chart = cfg.get('map') or {}; chart = {'on': [x for x in chart['on'] if isinstance(x, str)] if isinstance(chart.get('on'), list) else ['me', 'route'], 'at': chart.get('at'), 'wide': chart['wide'] if type(chart.get('wide')) is int else 720, 'high': chart['high'] if type(chart.get('high')) is int else None, 'plain': chart.get('plain') is True}      # the map: what is on it, where you look, how big the tracker is there
     sinks = {k: v for k, v in (cfg.get('sinks') if isinstance(cfg.get('sinks'), dict) else {}).items() if type(v) in (int, float) and 0 < v < 1e5 and k in costs['points']}      # the coupon calculator: {part: a minute}
     d_ = cfg.get('board') if isinstance(cfg.get('board'), dict) else {}; few = lambda k, ok: {a: b for a, b in (d_.get(k) if isinstance(d_.get(k), dict) else {}).items() if type(b) in (int, float) and 0 < b < 1e6 and ok(a)}
     board = {'goal': d_['goal'] if type(d_.get('goal')) is int and 0 <= d_['goal'] < 1e7 else 0, 'boxes': few('boxes', lambda k: k in rater.d['recipes']), 'ores': few('ores', lambda k: k in rater.d['raw'])}      # the sink line on COUPONS: {recipe: machines}, {ore: a minute}
@@ -1761,6 +1761,7 @@ def gui():
         title('PANEL WHEN SEE-THROUGH IS ON'); pick(PANEL, 4, lambda k: k == look['panel'], lambda k: relook(panel=k))
         title('TEXT SIZE'); pick(SIZES, 4, lambda k: k == look['size'], lambda k: relook(size=k))
         names = {'Power bar': 'POWER', 'TIERS': 'TIERS', 'MAM': 'MAM', 'DRIVES': 'DRIVES', 'ROUTES': 'ROUTE', 'POWER': 'WATT', 'FACTORY': 'PLAN', 'COUPONS': 'SINK', 'MAP': 'MAP', 'FLOW': 'FLOW', 'LAYOUT': 'PLOT', 'MY FACTORIES': 'SITES', 'Bottom line': 'HINT'}
+        title('THE MAP'); pick(('Realistic', 'As in the game'), 2, lambda k: chart['plain'] == (k != 'Realistic'), lambda k: (chart.update(plain=k != 'Realistic'), remember(), changed()))
         title('WHAT TO SHOW'); pick(names, 3, lambda k: names[k] not in look['hide'], lambda k: relook(hide=[x for x in look['hide'] if x != names[k]] + ([] if names[k] in look['hide'] else [names[k]])))
         title('KEYS')
         for w, text in (('hide', 'Show or hide'), ('open', 'Open'), ('close', 'Close'), ('next', 'Next stop')):
@@ -2754,7 +2755,7 @@ def gui():
         return True
 
     def mini_map(me, l):                          # a piece of the map with the line from where you were to the next stop, north is up like on the compass
-        w, h = SMALL - 24, 176; p = l[0][1]['pos']; path = gamemap.ready(DATA); now = (path, tuple(me[:2]), tuple((i, *x['pos'][:2]) for i, x in l), w); scale_ = max(.7, abs(p[0] - me[0]) / (w - 70), abs(p[1] - me[1]) / (h - 70)); x0, y0 = (me[0] + p[0]) / 2 - w * scale_ / 2, (me[1] + p[1]) / 2 - h * scale_ / 2
+        w, h = SMALL - 24, 176; p = l[0][1]['pos']; path = map_file(); now = (path, tuple(me[:2]), tuple((i, *x['pos'][:2]) for i, x in l), w); scale_ = max(.7, abs(p[0] - me[0]) / (w - 70), abs(p[1] - me[1]) / (h - 70)); x0, y0 = (me[0] + p[0]) / 2 - w * scale_ / 2, (me[1] + p[1]) / 2 - h * scale_ / 2
         if now == st8.get('mini_at'): return
         st8['mini_at'] = now; dial.delete('all'); dial.config(width=w)
         if path:                                  # read, drawn once, and out of memory again: it only changes with the next stop
@@ -2906,8 +2907,8 @@ def gui():
     def map_open(c, stops):
         a = st8['atlas'] = st8.get('atlas_map')
         if not a: import mapwin; a = st8['atlas'] = st8['atlas_map'] = mapwin.Map(r, chart, lang.tr, map_kept, log_error, lambda t: (r.clipboard_clear(), r.clipboard_append(t)))
-        path = gamemap.ready(DATA)
-        if not path and st8.get('drawn') is None: map_get()
+        path = map_file()
+        if st8.get('drawn') is None and (not path or not chart['plain'] and not land.ready(DATA)): map_get()
         a.paint((BG, BTN, SEL, FG, DIM), Z); a.now = gps.now; a.show(path, map_layers(c), here(c) if 'me' in chart['on'] else None, [(i + 1, x['pos'][0], x['pos'][1], f"{i + 1}. {label(x)}\n{x['pos'][0]:.0f}, {x['pos'][1]:.0f}") for i, x in stops] if 'route' in chart['on'] else [])
 
     def gps_taken(c):                             # what is gone in the running game, before it is in a save. True if that is news
@@ -2940,10 +2941,12 @@ def gui():
         else: chart.update(wide=WIDE, high=HIGH); WIDE, HIGH = st8.pop('slim'); box.grid(row=4)
         box.config(width=WIDE); box.itemconfig(inner, width=WIDE - 12)
 
+    def map_file(): return not chart['plain'] and land.ready(DATA) or gamemap.ready(DATA)
+
     def map_get(): st8['drawn'] = 'busy'; threading.Thread(target=map_fetch, daemon=True).start(); r.after(300, map_wait)
 
     def map_fetch():                              # in a program of its own that only works when nothing else wants the processor, so the game does not feel it
-        try: subprocess.run(ME + ['--map'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000040, timeout=300)
+        try: subprocess.run(ME + ['--map'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000040, timeout=1800)
         except (OSError, subprocess.SubprocessError): pass
         st8['mapped'] = True
 
@@ -3362,7 +3365,7 @@ if __name__ == '__main__':
         for row, two in zip(plan(c, costs), plan(c, costs, double=True)): print(*row[:3], '| doubled:', two[2])
     elif '--steam' in sys.argv: watch(sys.argv[sys.argv.index('--steam') + 1:])
     elif '--route' in sys.argv: route.main()
-    elif '--map' in sys.argv: gamemap.fetch(DATA, art_names(load_drives()))
+    elif '--map' in sys.argv: gamemap.fetch(DATA, art_names(load_drives())); land.make(DATA, os.path.join(HERE, 'biomes.txt'))
     else:
         try: gui()
         except Exception as e:
