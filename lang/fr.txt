@@ -889,6 +889,7 @@ Not worth it = Pas la peine
 Leave it = À laisser
 Rescan = Nouvelle analyse
 You are going here = Tu vas ici
+From where you are now = Depuis l'endroit où tu es
 From your last stop = Depuis ton dernier arrêt
 From your last save = Depuis ta dernière sauvegarde
 You = Toi

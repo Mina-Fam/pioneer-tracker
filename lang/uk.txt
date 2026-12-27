@@ -889,6 +889,7 @@ Not worth it = Не варто
 Leave it = Лишити
 Rescan = Сканувати знову
 You are going here = Ти йдеш сюди
+From where you are now = Від місця, де ти зараз
 From your last stop = Від останньої зупинки
 From your last save = Від останнього збереження
 You = Ти

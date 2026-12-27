@@ -889,6 +889,7 @@ Not worth it = Ne isplati se
 Leave it = Ostavi
 Rescan = Skeniraj ponovno
 You are going here = Ideš ovamo
+From where you are now = Od mjesta gdje si sada
 From your last stop = Od zadnje stanice
 From your last save = Od zadnjeg spremanja
 You = Ti

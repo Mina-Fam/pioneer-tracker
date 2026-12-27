@@ -889,6 +889,7 @@ Not worth it = لا يستحق
 Leave it = اتركه
 Rescan = امسح من جديد
 You are going here = أنت ذاهب إلى هنا
+From where you are now = من مكانك الحالي
 From your last stop = من آخر محطة لك
 From your last save = من آخر حفظ لك
 You = أنت

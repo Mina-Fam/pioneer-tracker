@@ -889,6 +889,7 @@ Not worth it = Ikke det værd
 Leave it = Lad den ligge
 Rescan = Scan igen
 You are going here = Du er på vej hertil
+From where you are now = Fra hvor du er nu
 From your last stop = Fra dit sidste stop
 From your last save = Fra dit sidste gem
 You = Dig

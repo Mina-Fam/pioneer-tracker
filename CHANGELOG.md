@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.38
+
+- Works together with the mod Pioneer GPS on the same PC. MAP shows where you are right now, your way, the next stop and the friends who share with you. Loot disappears as soon as it is taken in the game, without a save.
+- Your route goes to the mod by itself, so the line in the game leads you from stop to stop.
+- Nothing goes online: the two programs only leave each other a small file on your PC. Without the mod nothing changes.
+
 ## 0.1.37
 
 - ROUTES change while you play. After every save the route looks at where you are and at the slots you have left, and plans the rest again when that is better.

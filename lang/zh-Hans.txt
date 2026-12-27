@@ -889,6 +889,7 @@ Not worth it = 不值得
 Leave it = 留下
 Rescan = 重新扫描
 You are going here = 你正前往这里
+From where you are now = 从你现在的位置算起
 From your last stop = 从上一站算起
 From your last save = 从上次存档算起
 You = 你

@@ -889,6 +889,7 @@ Not worth it = Lohnt sich nicht
 Leave it = Liegen lassen
 Rescan = Neu scannen
 You are going here = Hierhin gehst du
+From where you are now = Von da, wo du gerade bist
 From your last stop = Von deinem letzten Halt
 From your last save = Von deinem letzten Speichern
 You = Du

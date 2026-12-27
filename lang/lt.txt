@@ -889,6 +889,7 @@ Not worth it = Neverta
 Leave it = Palik
 Rescan = Skenuoti iš naujo
 You are going here = Tu eini čia
+From where you are now = Nuo ten, kur esi dabar
 From your last stop = Nuo paskutinės stotelės
 From your last save = Nuo paskutinio įrašo
 You = Tu

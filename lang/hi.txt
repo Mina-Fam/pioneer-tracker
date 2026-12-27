@@ -889,6 +889,7 @@ Not worth it = फ़ायदा नहीं
 Leave it = छोड़ दें
 Rescan = फिर स्कैन करें
 You are going here = आप यहाँ जा रहे हैं
+From where you are now = आप अभी जहाँ हैं वहाँ से
 From your last stop = आपके पिछले पड़ाव से
 From your last save = आपके पिछले सेव से
 You = आप

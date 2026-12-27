@@ -889,6 +889,7 @@ Not worth it = No vale la pena
 Leave it = Déjalo
 Rescan = Reescanear
 You are going here = Vas aquí
+From where you are now = Desde donde estás ahora
 From your last stop = Desde tu última parada
 From your last save = Desde tu último guardado
 You = Tú

@@ -889,6 +889,7 @@ Not worth it = Not worth it
 Leave it = Leave it
 Rescan = Look again
 You are going here = You are going here
+From where you are now = From where you are now
 From your last stop = From your last stop
 From your last save = From your last save
 You = You

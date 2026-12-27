@@ -889,6 +889,7 @@ Not worth it = ไม่คุ้ม
 Leave it = ทิ้งไว้
 Rescan = สแกนใหม่
 You are going here = คุณกำลังไปที่นี่
+From where you are now = จากจุดที่คุณอยู่ตอนนี้
 From your last stop = จากจุดแวะล่าสุด
 From your last save = จากเซฟล่าสุด
 You = คุณ

@@ -889,6 +889,7 @@ Not worth it = Não vale a pena
 Leave it = Deixa
 Rescan = Analisar de novo
 You are going here = Vais para aqui
+From where you are now = De onde estás agora
 From your last stop = Da tua última paragem
 From your last save = Do teu último jogo guardado
 You = Tu

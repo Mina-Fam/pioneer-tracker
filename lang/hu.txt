@@ -889,6 +889,7 @@ Not worth it = Nem éri meg
 Leave it = Hagyd ott
 Rescan = Újraszkennelés
 You are going here = Ide tartasz
+From where you are now = Onnan, ahol most vagy
 From your last stop = Az utolsó megállódtól
 From your last save = Az utolsó mentésedtől
 You = Te

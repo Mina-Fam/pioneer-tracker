@@ -350,4 +350,32 @@ class Lines(unittest.TestCase):
         b = {'Recipe_IngotIron_C': 1, 'Recipe_IronPlate_C': 1, 'Recipe_IronRod_C': 1}
         share = T.lines.running(b, set(DRIVES['raw']), {'OreIron': 15}, DRIVES['recipes']); self.assertAlmostEqual(share['Recipe_IngotIron_C'], .5, 3); self.assertAlmostEqual(share['Recipe_IronPlate_C'], 1 / 3, 3)
 
+
+class LiveLink(unittest.TestCase):
+    """What the mod Pioneer GPS writes and what it gets back."""
+    def setUp(self):
+        import tempfile
+        self.d = tempfile.mkdtemp(); T.live.FOLDER = self.d; self.k = T.live.Link(T.LOOT)
+
+    def write(self, text):
+        with open(os.path.join(self.d, 'live.json'), 'w', encoding='utf-8') as f: f.write(text)
+
+    def test_reads_only_good_news(self):
+        self.assertFalse(self.k.read()); self.write('{"v":1,"wor'); self.k.read(); self.assertIsNone(self.k.now)
+        slug = next(l for l in T.LOOT if l[0] == 'Blue Power Slug'); x, y = map(round, slug[2][:2])
+        self.write(json.dumps({'v': 1, 'world': 'A', 'time': 1, 'me': [1, 2, 3], 'yaw': 90, 'stop': {'name': 'Crash site', 'at': [5, 6, 7], 'kind': 0}, 'way': [[1, 2, 3], ['x'], [5, 6, 7]], 'friends': [{'name': 'Pal', 'at': [9, 9, 9]}, 5], 'gone': [[x, y], [0]]}))
+        self.k.seen = 0; self.assertTrue(self.k.read()); n = self.k.now; self.assertEqual((n['me'], len(n['way']), [f['name'] for f in n['friends']]), ([1, 2, 3], 2, ['Pal']))
+        self.assertEqual(self.k.taken(T.GPS_KINDS), {slug[3]}); self.assertFalse(self.k.read())
+        old = os.path.getmtime(os.path.join(self.d, 'live.json')) - 60; os.utime(os.path.join(self.d, 'live.json'), (old, old)); self.assertTrue(self.k.read()); self.assertIsNone(self.k.now)
+
+    def test_every_gone_place_is_found(self):
+        want = [l for l in T.LOOT if l[0] in T.GPS_KINDS]; self.k.now = {'gone': {(round(l[2][0]), round(l[2][1])) for l in want}}
+        self.assertGreater(len(self.k.taken(T.GPS_KINDS)), len(want) * .97)
+
+    def test_sends_the_route_once(self):
+        self.assertFalse(self.k.send('A', [])); self.assertTrue(self.k.send('A', [(1, 2, 3)])); self.assertFalse(self.k.send('A', [(1, 2, 3)]))
+        with open(os.path.join(self.d, 'route.json'), encoding='utf-8') as f: self.assertEqual(json.load(f), {'v': 1, 'world': 'A', 'stops': [[1, 2, 3]]})
+        self.assertTrue(self.k.send('A', [])); T.live.FOLDER = self.d + 'x'; self.assertFalse(self.k.send('A', [(4, 5, 6)]))
+
+
 if __name__ == '__main__': unittest.main()

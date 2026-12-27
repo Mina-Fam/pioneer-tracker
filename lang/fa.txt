@@ -889,6 +889,7 @@ Not worth it = نمی‌ارزد
 Leave it = بگذار بماند
 Rescan = دوباره اسکن کن
 You are going here = داری به اینجا می‌روی
+From where you are now = از جایی که الان هستی
 From your last stop = از آخرین توقفت
 From your last save = از آخرین ذخیره‌ات
 You = تو

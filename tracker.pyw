@@ -4,13 +4,14 @@ Fan-made, not made or endorsed by Coffee Stain Studios. License: GPL-3.0, see LI
 import calendar, glob, json, math, os, platform, re, struct, sys, threading, time, traceback, types, webbrowser, zlib
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import drives, gamemap, lang, lines, plot, real, route, subprocess
+import drives, gamemap, lang, lines, live, plot, real, route, subprocess
 
-VERSION = '0.1.37'
+VERSION = '0.1.38'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
 LOOT = route.load()
+GPS_KINDS = ('Crash Pod', 'Blue Power Slug', 'Yellow Power Slug', 'Purple Power Slug', 'Mercer Sphere', 'Somersloop')      # what the mod Pioneer GPS tells about
 NODES = route.load_nodes()
 
 SAVES = os.environ.get('TRACKER_TEST') or os.path.join(os.environ['LOCALAPPDATA'], 'FactoryGame', 'Saved', 'SaveGames', '**', '*.sav')
@@ -1225,6 +1226,7 @@ def gui():
     look['hide'] = [x for x in look['hide'] if isinstance(x, str)] if isinstance(look['hide'], list) else []
     if not look.get('calm'): look['calm'] = True; look['hide'] = sorted({*look['hide'], 'HINT'})      # the bottom line is off until it is turned on, also for who had the tracker before
     look['own'] = {k: v for k, v in look['own'].items() if k in PARTS and re.fullmatch('#[0-9a-fA-F]{6}', str(v))} if isinstance(look['own'], dict) else {}
+    gps = live.Link(LOOT)
     st8 = {'world': None, 'said': None, 'ghost': False, 'near': None, 'tight': None, 'copied': 0, 'which': None, 'key': None, 'new': None, 'busy': False, 'prev': {}, 'time': None, 'done': None, 'pw': None,
            'shown': False, 'until': 0, 'hot': False, 'flip': False, 'seen': False, 'gone': 0,
            'fuel': None, 'last': None, 'warned': False, 'alert': False, 'mini': cfg.get('mini', False), 'next': [], 'title': None, 'calc': None, 'ready': None, 'plan': None, 'rated': None, 'ranks': None, 'proc': None, 'made': None, 'frost': None, 'clear': None, 'menu': False, 'picked': False, 'power': '', 'more': False, 'pin': None, 'live': False, 'floor': None, 'fix': False, 'resume': bool(trip_was.get('route') and not trip_was['route'].get('ended')), 'armed': False, 'copy': None, 'data': None, 'at': None, 'top': 60,
@@ -2734,6 +2736,7 @@ def gui():
         t = trip['route']; t['got'].append(i); t['at'] = [*t['stops'][i]['pos'], time.time()]; t['to'] = None; changed()
 
     def here(c):                                  # where you are as far as the tracker knows: the stop you marked last, or the last save if that is newer
+        if gps.now and gps.now['world'] == st8['world']: return tuple(gps.now['me'])      # the mod knows it right now
         a = (trip['route'] or {}).get('at'); return tuple(a[:3]) if isinstance(a, list) and len(a) == 4 and a[3] > (st8['time'] or 0) else c.me
 
     def next_stop():                              # with the key
@@ -2746,7 +2749,7 @@ def gui():
             card.config(bg=BG); mini_map(me, [(0, {'pos': p, 'items': []})]); c_what.config(text='Empty your pockets first', bg=BG, fg=FG, font=Z(('Segoe UI', 10, 'bold'))); c_way.config(text=route.where(me, p), bg=BG, fg=OR, font=Z(('Segoe UI', 11, 'bold'))); c_more.config(text='Closest storage', bg=BG, fg=DIM, font=Z(('Segoe UI Semibold', 9))); return True
         i, x = l[0]; p = x['pos']; k = key_name(st8['nextkey']) if st8.get('nextkey') else ''; card.config(bg=BG); mini_map(me, l)
         c_what.config(text=f'{i + 1}. {label(x)}', bg=BG, fg=FG, font=Z(('Segoe UI', 10, 'bold'))); c_way.config(text=route.where(me, p), bg=BG, fg=OR, font=Z(('Segoe UI', 11, 'bold')))
-        c_more.config(text='You are going here' if trip['route'].get('to') else 'From your last stop' if me != c.me else 'From your last save', bg=BG, fg=DIM, font=Z(('Segoe UI Semibold', 9)))
+        c_more.config(text='From where you are now' if gps.now and gps.now['world'] == st8['world'] else 'You are going here' if trip['route'].get('to') else 'From your last stop' if me != c.me else 'From your last save', bg=BG, fg=DIM, font=Z(('Segoe UI Semibold', 9)))
         if k: c_more.config(text=f"Stop {i + 1} of {len(trip['route']['stops'])}. {k}: Next stop", bg=BG)
         return True
 
@@ -2905,7 +2908,22 @@ def gui():
         if not a: import mapwin; a = st8['atlas'] = st8['atlas_map'] = mapwin.Map(r, chart, lang.tr, map_kept, log_error, lambda t: (r.clipboard_clear(), r.clipboard_append(t)))
         path = gamemap.ready(DATA)
         if not path and st8.get('drawn') is None: map_get()
-        a.paint((BG, BTN, SEL, FG, DIM), Z); a.show(path, map_layers(c), here(c) if 'me' in chart['on'] else None, [(i + 1, x['pos'][0], x['pos'][1], f"{i + 1}. {label(x)}\n{x['pos'][0]:.0f}, {x['pos'][1]:.0f}") for i, x in stops] if 'route' in chart['on'] else [])
+        a.paint((BG, BTN, SEL, FG, DIM), Z); a.now = gps.now; a.show(path, map_layers(c), here(c) if 'me' in chart['on'] else None, [(i + 1, x['pos'][0], x['pos'][1], f"{i + 1}. {label(x)}\n{x['pos'][0]:.0f}, {x['pos'][1]:.0f}") for i, x in stops] if 'route' in chart['on'] else [])
+
+    def gps_taken(c):                             # what is gone in the running game, before it is in a save. True if that is news
+        new = c.kept | gps.taken(GPS_KINDS) if gps.now and gps.now['world'] == st8['world'] else c.kept; was_, c.taken = c.taken, new; return was_ != new
+
+    def gps_tick():                               # every two seconds at most, that is how often the mod writes
+        if time.time() < st8.get('gps_at', 0): return
+        st8['gps_at'] = time.time() + 2
+        if not st8['data']: return
+        c = st8['data'][0]; new = gps.read()
+        gps.send(st8['world'] or '', [x['pos'] for _, x in route_left(c)] if trip['route'] and not trip['route'].get('ended') and not st8['resume'] else [])
+        if not new: return
+        if gps_taken(c): return draw(*st8['data'])
+        if not st8['shown']: return
+        if st8['mini']: arrow(c)
+        elif st8.get('atlas_map') and st8['atlas_map'].on: st8['atlas_map'].live(gps.now, here(c) if 'me' in chart['on'] else None)
 
     def map_kept(at): chart['at'] = [round(v, 3) for v in at]; st8.get('atwait') and r.after_cancel(st8['atwait']); st8['atwait'] = r.after(1500, lambda: (st8.update(atwait=None), remember()))
 
@@ -3200,7 +3218,7 @@ def gui():
         key, c, ph, pw = st8['new']; st8['new'] = None; name = session(key[0])
         if name and name != st8['world']: other_world(name)
         st8['key'] = key; st8['time'] = key[1]
-        st8['data'] = (c, ph)
+        c.kept = c.taken; gps_taken(c); st8['data'] = (c, ph)
         done, was = draw(c, ph), st8['pw']
         near = pw[0] == 'ok' and len(pw) > 3 and bool(pw[3].get('near'))
         say_power(pw[1]); pwl.config(bg=HOT if near else {'ok': GOOD, 'low': HOT, 'risk': HOT, 'empty': RED, 'off': RED}.get(pw[0], DIM))
@@ -3275,7 +3293,7 @@ def gui():
             else: again = False
             if again and st8['page'] == 'Pick' or isinstance(st8['made'], tuple) and len(st8['made']) == 2 and st8['made'] is not st8.get('told'):
                 st8['told'] = st8['made'] if isinstance(st8['made'], tuple) else None; draw(*st8['data'])
-            calm_down(); fuel_check()
+            calm_down(); fuel_check(); gps_tick()
             if st8['shown']:
                 fit(); on_top()
                 if glass.get() and not st8['live']: adapt()

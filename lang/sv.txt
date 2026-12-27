@@ -889,6 +889,7 @@ Not worth it = Inte värt det
 Leave it = Lämna den
 Rescan = Skanna om
 You are going here = Du är på väg hit
+From where you are now = Från där du är nu
 From your last stop = Från ditt senaste stopp
 From your last save = Från din senaste sparning
 You = Du

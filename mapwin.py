@@ -10,7 +10,7 @@ CLOSE = 4.5                                       # from here the dots get their
 class Map:
     def __init__(self, r, keep, tr, saved, log, copy):
         self.r, self.keep, self.tr, self.saved, self.log, self.copy = r, keep, tr, saved, log, copy
-        self.pic = self.photo = self.wait = self.path = self.me = self.hot = self.at = None; self.layers, self.stops, self.dots, self.on, self.hold, self.art = [], [], [], False, None, {}
+        self.pic = self.photo = self.wait = self.path = self.me = self.hot = self.at = self.now = None; self.layers, self.stops, self.dots, self.on, self.hold, self.art = [], [], [], False, None, {}
         f = self.f = tk.Frame(r); f.columnconfigure(0, weight=1); f.rowconfigure(0, weight=1)
         c = self.c = tk.Canvas(f, highlightthickness=0, bg='#0b0d12', cursor='fleur', width=300, height=300); c.grid(row=0, column=0, sticky='nswe'); self.b = {}
         self.top = tk.Frame(c, bg='#0b0d12'); self.top.place(relx=1, x=-6, y=6, anchor='ne')
@@ -42,6 +42,9 @@ class Map:
         self.on = True
         if not self.at: self.look_at(*(me[:2] if me else (gamemap.WEST + gamemap.SIZE / 2, gamemap.NORTH + gamemap.SIZE / 2)), 2.5 if me else 10)
         self.later()
+
+    def live(self, now, me):                      # from the mod: where you, your friends and the next stop are
+        self.now, self.me = now, me or self.me; self.later()
 
     def hide(self): self.on = False; self.free()
     def free(self):                               # 48 MB that nobody needs while it is closed
@@ -88,6 +91,11 @@ class Map:
             if self.me: c.create_line(*line[:4], fill='#ffffff', width=3, arrow='last', arrowshape=(14, 16, 6), tags='dot')
         for j, (n, x, y, text) in reversed(list(enumerate(self.stops))):      # the next one on top
             p, q, s = (x - x0) / k, (y - y0) / k, 11 if j else 14; c.create_oval(p - s, q - s, p + s, q + s, fill='#fa9549' if j else '#ffffff', outline='#0b0d12' if j else '#fa9549', width=2 if j else 3, tags='dot'); c.create_text(p, q, text=n, fill='#0b0d12', font=('Segoe UI', 9 if j else 11, 'bold'), tags='dot'); self.dots.append((p, q, s, text, x, y))
+        if self.now:
+            at = lambda v: ((v[0] - x0) / k, (v[1] - y0) / k); line = [v for t in self.now['way'] for v in at(t)]
+            if len(line) > 3: c.create_line(*line, fill='#ffffff', width=6, joinstyle='round', tags='dot'); c.create_line(*line, fill='#1f6fff', width=3, joinstyle='round', tags='dot')
+            if self.now['stop']: p, q = at(self.now['stop']['at']); c.create_oval(p - 8, q - 8, p + 8, q + 8, fill='#fa9549', outline='#ffffff', width=2, tags='dot'); self.dots.append((p, q, 8, 'GPS: ' + self.now['stop']['name'], *self.now['stop']['at'][:2]))
+            for f in self.now['friends']: p, q = at(f['at']); c.create_oval(p - 7, q - 7, p + 7, q + 7, fill='#5fd35f', outline='#0b0d12', width=2, tags='dot'); [c.create_text(p + 12 + i, q + j, text=f['name'], anchor='w', fill=g, font=('Segoe UI Semibold', 10), tags='dot') for i, j, g in ((-1, -1, '#0b0d12'), (1, -1, '#0b0d12'), (-1, 1, '#0b0d12'), (1, 1, '#0b0d12'), (0, 0, '#5fd35f'))]; self.dots.append((p, q, 7, f['name'], *f['at'][:2]))
         if self.me:
             p, q = (self.me[0] - x0) / k, (self.me[1] - y0) / k; c.create_oval(p - 11, q - 11, p + 11, q + 11, outline='#ffffff', width=2, tags='dot'); c.create_oval(p - 6, q - 6, p + 6, q + 6, fill='#3d9bff', outline='#ffffff', width=2, tags='dot'); self.dots.append((p, q, 11, self.tr('You'), *self.me[:2]))
         self.point(self.hot)

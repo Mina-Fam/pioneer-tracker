@@ -889,6 +889,7 @@ Not worth it = 取る価値なし
 Leave it = 残す
 Rescan = 再スキャン
 You are going here = ここへ向かっています
+From where you are now = 現在地から
 From your last stop = 前の目的地から
 From your last save = 最後のセーブから
 You = あなた

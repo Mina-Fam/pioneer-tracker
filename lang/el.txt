@@ -889,6 +889,7 @@ Not worth it = Δεν αξίζει
 Leave it = Άφησέ το
 Rescan = Νέα σάρωση
 You are going here = Πηγαίνεις εδώ
+From where you are now = Από εκεί που είσαι τώρα
 From your last stop = Από την τελευταία σου στάση
 From your last save = Από την τελευταία αποθήκευση
 You = Εσύ

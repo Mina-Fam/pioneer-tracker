@@ -889,6 +889,7 @@ Not worth it = Lount sech net
 Leave it = Leie loossen
 Rescan = Nei scannen
 You are going here = Heihi gees du
+From where you are now = Vun do, wou s du elo bass
 From your last stop = Vun dengem leschten Halt
 From your last save = Vun dengem leschte Späicheren
 You = Du

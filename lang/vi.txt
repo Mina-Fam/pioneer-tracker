@@ -889,6 +889,7 @@ Not worth it = Không đáng
 Leave it = Để lại
 Rescan = Quét lại
 You are going here = Bạn đang đến đây
+From where you are now = Từ chỗ bạn đang đứng
 From your last stop = Từ điểm dừng trước
 From your last save = Từ lần lưu cuối
 You = Bạn

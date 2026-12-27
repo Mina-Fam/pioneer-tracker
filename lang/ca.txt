@@ -889,6 +889,7 @@ Not worth it = No val la pena
 Leave it = Deixa'l
 Rescan = Torna a escanejar
 You are going here = Vas aquí
+From where you are now = Des d'on ets ara
 From your last stop = Des de l'última parada
 From your last save = Des de l'última partida desada
 You = Tu

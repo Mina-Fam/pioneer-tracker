@@ -889,6 +889,7 @@ Not worth it = Ma jaqbilx
 Leave it = Ħallih
 Rescan = Erġa' skennja
 You are going here = Sejjer hawn
+From where you are now = Minn fejn qiegħed issa
 From your last stop = Mill-aħħar waqfa
 From your last save = Mill-aħħar save
 You = Int

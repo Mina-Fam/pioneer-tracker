@@ -889,6 +889,7 @@ Not worth it = Değmez
 Leave it = Bırak
 Rescan = Yeniden tara
 You are going here = Buraya gidiyorsun
+From where you are now = Şu an bulunduğun yerden
 From your last stop = Son durağından
 From your last save = Son kaydından
 You = Sen

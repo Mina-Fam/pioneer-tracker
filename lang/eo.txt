@@ -889,6 +889,7 @@ Not worth it = Ne indas
 Leave it = Lasu ĝin
 Rescan = Reskani
 You are going here = Vi iras ĉi tien
+From where you are now = De kie vi nun estas
 From your last stop = De via lasta halto
 From your last save = De via lasta konservo
 You = Vi

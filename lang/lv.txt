@@ -889,6 +889,7 @@ Not worth it = Nav vērts
 Leave it = Atstāj
 Rescan = Skenēt vēlreiz
 You are going here = Tu dodies šurp
+From where you are now = No vietas, kur tagad esi
 From your last stop = No pēdējās pieturas
 From your last save = No pēdējā saglabājuma
 You = Tu
