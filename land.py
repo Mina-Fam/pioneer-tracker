@@ -76,8 +76,28 @@ def paint(data, biomes):
     return bytes(out)
 
 
+def sharp(data, full):
+    """The painting twice as large, row for row, with the fine lines of the plain map in it. full: that map, 2N x 2N."""
+    w, bend = 6 * N, [max(.62, min(1.3, (i / 256) ** 1.5)) for i in range(1024)]      # how much darker or brighter than around it: a line, an edge
+    def twice(l): a = l[:1] + l; b = l + l[-1:]; n = [(p + 3 * q) / 4 for p, q in zip(a, l)]; m = [(3 * p + q) / 4 for p, q in zip(l, b[1:])]; o = [0] * (2 * len(l)); o[::2], o[1::2] = n, m; return o
+    def light(y): l = full[y * w:(y + 1) * w]; return [(p * 3 + q * 6 + t) / 10 for p, q, t in zip(l[::3], l[1::3], l[2::3])]
+    lights = {}; rows = {}
+    for y in range(2 * N):
+        for k in range(max(0, y - 3), min(2 * N, y + 4)):
+            if k not in lights: lights[k] = light(k)
+        lights.pop(y - 4, None); l = lights[y]; near = [sum(v) for v in zip(*lights.values())]; sums = list(accumulate([near[0]] * 3 + near + [near[-1]] * 3, initial=0)); m = 7 * len(lights) * 256
+        line = [bend[min(1023, int(v * m / (b - a + 1)))] if v > 45 else 1 for v, a, b in zip(l, sums, sums[7:])]
+        i = (y - 1) // 2; a, b = max(0, i), min(N - 1, i + 1); t = .25 if y % 2 else .75
+        for k in (a, b):
+            if k not in rows: q = data[k * 3 * N:(k + 1) * 3 * N]; rows[k] = [twice(list(q[c::3])) for c in range(3)]
+        for k in [k for k in rows if k < a]: del rows[k]
+        out = bytearray(w)
+        for c in range(3): out[c::3] = bytes([v if v < 255 else 255 for v in [int((p + (q - p) * t) * e) for p, q, e in zip(rows[a][c], rows[b][c], line)]])
+        yield bytes(out)
+
+
 def mark(folder):                                 # which version of the game, and of this painter
-    with open(os.path.join(folder, 'map.txt')) as f: return f.read() + ' painted 1'
+    with open(os.path.join(folder, 'map.txt')) as f: return f.read() + ' painted 2'
 
 
 def ready(folder):
@@ -92,8 +112,9 @@ def make(folder, path):
     """Paint map.png next to map.dds, once for every version of the game. path: biomes.txt."""
     if ready(folder) or not gamemap.ready(folder): return
     biomes = read(path)
-    p = gamemap.Picture(os.path.join(folder, 'map.dds')); data = p.view(gamemap.WEST, gamemap.NORTH, gamemap.SIZE / N, N, N).split(b'\n', 1)[1]; p.close(); data = paint(data, biomes)
+    p = gamemap.Picture(os.path.join(folder, 'map.dds')); data = p.view(gamemap.WEST, gamemap.NORTH, gamemap.SIZE / N, N, N).split(b'\n', 1)[1]; full = p.view(gamemap.WEST, gamemap.NORTH, gamemap.SIZE / N / 2, 2 * N, 2 * N).split(b'\n', 1)[1]; p.close(); data = paint(data, biomes)
     part = lambda k, d: struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d)); to = os.path.join(folder, 'map.png')
-    with open(to + '.new', 'wb') as f: f.write(b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', N, N, 8, 2, 0, 0, 0)) + part(b'IDAT', zlib.compress(b''.join(b'\0' + data[i:i + 3 * N] for i in range(0, len(data), 3 * N)), 6)) + part(b'IEND', b''))
+    z = zlib.compressobj(6); small = [z.compress(b'\0' + l) for l in sharp(data, full)] + [z.flush()]
+    with open(to + '.new', 'wb') as f: f.write(b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', 2 * N, 2 * N, 8, 2, 0, 0, 0)) + part(b'IDAT', b''.join(small)) + part(b'IEND', b''))
     os.replace(to + '.new', to)
     with open(os.path.join(folder, 'land.txt'), 'w') as f: f.write(mark(folder))
