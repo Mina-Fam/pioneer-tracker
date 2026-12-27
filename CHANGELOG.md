@@ -2,10 +2,11 @@
 
 ## 0.1.38
 
-- Works together with the mod Pioneer GPS on the same PC. MAP shows where you are right now, your way, the next stop and the friends who share with you. Loot disappears as soon as it is taken in the game, without a save.
+- Ready for the mod Pioneer GPS, which comes out later, on the same PC. MAP shows where you are right now, your way, the next stop and the friends who share with you. Loot disappears as soon as it is taken in the game, without a save.
 - Your route goes to the mod by itself, so the line in the game leads you from stop to stop.
 - Nothing goes online: the two programs only leave each other a small file on your PC. Without the mod nothing changes.
 - MAP has a new look: sand, forests, cliffs and deep water in natural colours. It is painted once from your own game, that takes a minute or two in the background. The old look is still there: CUSTOMIZE, THE MAP.
+- MAP: the picture has the full detail of the map in the game.
 - COUPONS: the first three coupons cost 500 points each, not 1,000.
 
 ## 0.1.37

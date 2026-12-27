@@ -26,7 +26,7 @@ A small see-through window on top of Satisfactory that reads your save and tells
 - **Power:** warns you before the breaker trips and when generators run low on fuel, and suggests a fix. The **POWER** page plans ahead: choose what you want to add (a train line, foundries, machines with Somersloops) and it shows the power that takes and the best ways to get it, from where you are and with what you have. The pop-ups can be switched off.
 - **Factory:** choose a part and how many a minute, and it lists the machines, raw material and power that takes, with the costs of your world. The parts to build it all are under BUILDING, MACHINES, and under BUILDING, GENERATORS are the ways to power it with the parts for each. It counts the machines you already have for it. For every ore it shows the closest free nodes, or you choose which kind of node and how many. It shows the most you can make with them, also with Miners at 250%. **How to connect them** shows the belts, splitters, mergers and pipes, and it can count with Somersloops.
 - **Drives:** which hard drive recipe to pick, and which ones are worth looking for.
-- **Map:** the world map with your buildings, your miners, free nodes, loot that is still out there and your route on it. Drag to move, scroll to zoom.
+- **Map:** the world map in natural colours (or as in the game, you choose under **Customize**), with your buildings, your miners, free nodes, loot that is still out there and your route on it. Drag to move, scroll to zoom.
 - **Flow:** your factory plan as a drawing: which machine feeds which, with what and how much. It can draw the factory you have now too.
 - **Layout:** a floor plan with the real sizes on foundations. Drag the rows where you want them, turn them, or add a building.
 - **My factories:** every group of machines you built, what it makes, what it has left over and what it is short of.
@@ -69,7 +69,7 @@ The tracker then opens when a world loads and closes when you leave it. Before y
 ## Good to know
 
 - **Your saves are only read.** The one exception is the button **ADD STOPS TO MY MAP**: it writes a separate copy of your save with map markers in it and leaves the original alone. That button is experimental.
-- The map and the pictures of the items are not in the download. The tracker reads them once from the game files on your PC and changes nothing there.
+- The map and the pictures of the items are not in the download. The tracker reads them once from the game files on your PC and changes nothing there. The first time, it paints the map in the background, that takes a minute or two.
 - It does not touch the running game and does not go online. The buttons under **Customize** for a new version and for reporting a problem only open a page in your browser.
 - If something goes wrong, it is written to `errors.txt` in `%LOCALAPPDATA%\PioneerTracker`. It stays on your PC, without your user name. You can copy it under **Customize** and paste it in your report.
 - It needs the save file on your PC, so in multiplayer it works for the host only.

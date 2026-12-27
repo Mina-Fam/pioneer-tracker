@@ -2181,6 +2181,7 @@ def gui():
         if pack.get('side') == 'right' and where._kids[0]._cls is tk.Label:      # a long name wraps, so what stands on the right always fits
             n = where._kids[0]; room = WIDE - 28 - w.winfo_reqwidth()
             if n is not w and n.winfo_reqwidth() > room > 80: n._o.update(wraplength=room, text=flow(n._said, n._o['font'], room)); n.config(wraplength=room, text=n._o['text'])
+        return w
 
     def step(k, way):                             # bigger or smaller amount; k None = the distance
         l = route.KM if k is None else route.STEPS[k in route.COLLECT]
@@ -2740,6 +2741,8 @@ def gui():
         if gps.now and gps.now['world'] == st8['world']: return tuple(gps.now['me'])      # the mod knows it right now
         a = (trip['route'] or {}).get('at'); return tuple(a[:3]) if isinstance(a, list) and len(a) == 4 and a[3] > (st8['time'] or 0) else c.me
 
+    def far(c, p): return (route.where(here(c), p) if c.me else '') + f'   {p[0]:.0f}, {p[1]:.0f}'      # how far to the next stop, and where it is
+
     def next_stop():                              # with the key
         if st8['data'] and trip['route'] and (l := route_left(st8['data'][0])): mark(l[0][0]); play('done')
 
@@ -2878,7 +2881,8 @@ def gui():
                 lit = k in on; art = art and st8['atlas'].picture(art)
                 put(make(tk.Button, f, 'art' if art else '', do=lambda k=k: flip_(k), text=text, bg=SEL if lit else BTN, fg=OR if lit else DIM, font=('Segoe UI Semibold', 9), pady=2, padx=4, wraplength=(WIDE - 40) // across - 34, **({'image': art, 'compound': 'left'} if art else {})), 'grid', row=i // across, column=i % across, sticky='nswe', padx=1, pady=1)
         map_open(c, stops); chips([('me', 'You', None), ('route', f'My route ({len(stops)})' if stops else 'My route', None), ('built', 'My buildings', None), ('bases', 'Build spots', None)])
-        if stops: x = stops[0]; tell(row(4), f"You are going here: {label(x[1])}" if trip['route'].get('to') else f"Next stop: {label(x[1])}", OR, True); tell(row(), (route.where(here(c), x[1]['pos']) if c.me else '') + f"   {x[1]['pos'][0]:.0f}, {x[1]['pos'][1]:.0f}", DIM)
+        if stops: x = stops[0]; tell(row(4), f"You are going here: {label(x[1])}" if trip['route'].get('to') else f"Next stop: {label(x[1])}", OR, True); st8['far'] = tell(row(), far(c, x[1]['pos']), DIM), x[1]['pos']
+        else: st8['far'] = None
         if stops: small(row(3), 'SMALL MAP', lambda: (st8.update(mini=True), changed()), 'main')
         elif 'route' in on: small(row(4), 'Pick loot', lambda: go(tab='ROUTE'))
         n_ = sum(k in on for k in ORES)
@@ -2924,7 +2928,9 @@ def gui():
         if gps_taken(c): return draw(*st8['data'])
         if not st8['shown']: return
         if st8['mini']: arrow(c)
-        elif st8.get('atlas_map') and st8['atlas_map'].on: st8['atlas_map'].live(gps.now, here(c) if 'me' in chart['on'] else None)
+        elif st8.get('atlas_map') and st8['atlas_map'].on:
+            st8['atlas_map'].live(gps.now, here(c) if 'me' in chart['on'] else None)
+            if st8.get('far'): w = st8['far'][0]; w._o['text'] = lang.tr(far(c, st8['far'][1])); w.config(text=w._o['text'])
 
     def map_kept(at): chart['at'] = [round(v, 3) for v in at]; st8.get('atwait') and r.after_cancel(st8['atwait']); st8['atwait'] = r.after(1500, lambda: (st8.update(atwait=None), remember()))
 

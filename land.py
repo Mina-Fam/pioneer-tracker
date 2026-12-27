@@ -66,7 +66,7 @@ def paint(data, biomes):
                 r, g, b, wood = lr[x], lg[x], lb[x], lw[x]; v = l[x]; gx, gy = h[x + 1 if x < N - 1 else x] - h[x - 1 if x else 0], down[x] - up[x]
                 steep = ((gx * gx + gy * gy) ** .5 - 3) / 9; steep = 0 if steep < 0 else 1 if steep > 1 else steep; high = (v - 165) / 70; high = 0 if high < 0 else 1 if high > 1 else high
                 a = .4875 * max(steep, high * .8); r, g, b = r + (118 - r) * a, g + (106 - g) * a, b + (98 - b) * a; n = f[x & 255]      # bare rock
-                t = 1 + (gx + gy) * .022; t = .55 if t < .55 else 1.35 if t > 1.35 else t; a = v / mid; t *= (.6 if a < .6 else 1.25 if a > 1.25 else a) ** .5 * (1 + n * .025)
+                t = 1 + (gx + gy) * .009; t = .55 if t < .55 else 1.35 if t > 1.35 else t; a = v / mid; t *= (.6 if a < .6 else 1.25 if a > 1.25 else a) ** .5 * (1 + n * .025)
                 if wood > .02:                    # trees: dark crowns, lit from one side, with open ground between them
                     tree = (n * .75 + c[x] * .6 + wood * 2.6 - 1.9) * 1.6; tree = (0 if tree < 0 else 1 if tree > 1 else tree) * min(1, wood * 2) * (1 - steep * .8) * (1 - high); e = 1 + (n - f0[x - 1 & 255]) * .35; e = tree * (.5 if e < .5 else 1.5 if e > 1.5 else e); o = min(1, wood * 5) * (1 - tree); p = 1 - tree
                     r, g, b = r * (p + .22 * o + .72 * e), g * (p + .16 * o + .8 * e), b * (p + .1 * o + .7 * e)
@@ -78,7 +78,7 @@ def paint(data, biomes):
 
 def sharp(data, full):
     """The painting twice as large, row for row, with the fine lines of the plain map in it. full: that map, 2N x 2N."""
-    w, bend = 6 * N, [max(.62, min(1.3, (i / 256) ** 1.5)) for i in range(1024)]      # how much darker or brighter than around it: a line, an edge
+    w, bend = 6 * N, [max(.62, min(1.3, (i / 256) ** 1.5)) for i in range(1024)]; lit = [max(.6, min(1.35, 1 + (i - 200) * .012)) for i in range(401)]      # how much darker or brighter than around it: a line, an edge
     def twice(l): a = l[:1] + l; b = l + l[-1:]; n = [(p + 3 * q) / 4 for p, q in zip(a, l)]; m = [(3 * p + q) / 4 for p, q in zip(l, b[1:])]; o = [0] * (2 * len(l)); o[::2], o[1::2] = n, m; return o
     def light(y): l = full[y * w:(y + 1) * w]; return [(p * 3 + q * 6 + t) / 10 for p, q, t in zip(l[::3], l[1::3], l[2::3])]
     lights = {}; rows = {}
@@ -91,13 +91,15 @@ def sharp(data, full):
         for k in (a, b):
             if k not in rows: q = data[k * 3 * N:(k + 1) * 3 * N]; rows[k] = [twice(list(q[c::3])) for c in range(3)]
         for k in [k for k in rows if k < a]: del rows[k]
+        up, down = lights.get(y - 1, l), lights.get(y + 1, l)      # light from the top left, at full size: this is what makes cliffs and rocks sharp
+        line = [e * lit[max(0, min(400, int(200 + p - o + d - u)))] if v > 45 else 1 for e, v, o, p, u, d in zip(line, l, l[:1] + l, l[1:] + l[-1:], up, down)]
         out = bytearray(w)
         for c in range(3): out[c::3] = bytes([v if v < 255 else 255 for v in [int((p + (q - p) * t) * e) for p, q, e in zip(rows[a][c], rows[b][c], line)]])
         yield bytes(out)
 
 
 def mark(folder):                                 # which version of the game, and of this painter
-    with open(os.path.join(folder, 'map.txt')) as f: return f.read() + ' painted 2'
+    with open(os.path.join(folder, 'map.txt')) as f: return f.read() + ' painted 3'
 
 
 def ready(folder):
