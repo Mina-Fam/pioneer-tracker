@@ -70,9 +70,9 @@ The tracker then opens when a world loads and closes when you leave it. Before y
 
 - **Your saves are only read.** The one exception is the button **ADD STOPS TO MY MAP**: it writes a separate copy of your save with map markers in it and leaves the original alone. That button is experimental.
 - The map and the pictures of the items are not in the download. The tracker reads them once from the game files on your PC and changes nothing there. The first time, it paints the map in the background, that takes a minute or two.
-- It does not touch the running game and does not go online. The buttons under **Customize** for a new version and for reporting a problem only open a page in your browser.
+- It does not touch the running game. It goes online for two things only, and both are off until you turn them on: **Play together** and **Update by itself**. The buttons under **Customize** for a new version and for reporting a problem only open a page in your browser.
 - If something goes wrong, it is written to `errors.txt` in `%LOCALAPPDATA%\PioneerTracker`. It stays on your PC, without your user name. You can copy it under **Customize** and paste it in your report.
-- It needs the save file on your PC, so in multiplayer it works for the host only.
+- The save file is on the PC of the host. A friend who joins sees the world too with **Play together** (under ROUTES): the host presses **Share this world** and gives the code to the friend, who copies it and presses **Join with the code you copied**. Whoever has the code can read that world, so give it only to friends. The save is locked with the code on your PC (AES-256) before it goes to a small server (the code of it is in `server/`), which cannot read it and forgets it after 7 days or when you press **Stop sharing**.
 - It shows on top of the game in windowed and borderless mode. In Fullscreen it tries to; if you do not see it there, use borderless.
 - Windows only.
 

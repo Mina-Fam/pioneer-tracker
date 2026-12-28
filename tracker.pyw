@@ -4,9 +4,9 @@ Fan-made, not made or endorsed by Coffee Stain Studios. License: GPL-3.0, see LI
 import calendar, glob, json, math, os, platform, re, struct, sys, threading, time, traceback, types, webbrowser, zlib
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import drives, gamemap, land, lang, lines, live, plot, real, route, subprocess
+import drives, gamemap, land, lang, lines, live, plot, real, route, share, subprocess, update as renew
 
-VERSION = '0.1.38'
+VERSION = '0.1.39'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -20,6 +20,7 @@ MAM_ORDER = json.load(open(os.path.join(HERE, 'mam.json')))      # {research: [i
 DATA = os.environ.get('TRACKER_DATA') or os.path.join(os.environ['LOCALAPPDATA'], 'PioneerTracker')      # settings and what was read from the game files
 os.makedirs(DATA, exist_ok=True)
 CFG = os.path.join(DATA, 'window.json')
+NEW = os.path.join(DATA, 'update')               # a new version waits here for the next start
 ERRORS = os.path.join(os.path.dirname(CFG), 'errors.txt')
 MAGIC = b'\xc1\x83\x2a\x9e'
 FUEL_WARN = 5      # warn when this many minutes of generator fuel are left
@@ -44,13 +45,16 @@ def session(path):
     except (OSError, struct.error): return None
 
 
-def newest():
-    """The newest save of the world that is being played, or the newest of all when no world is open."""
+def newest(world=None, friend=None):
+    """The newest save of the world that is being played, or the newest of all when no world is open. world: of that one.
+    friend: the world a friend shares with you. It is shown unless you play a world of your own."""
     files = []
     for f in glob.glob(SAVES, recursive=True):
         try: files.append((os.path.getmtime(f), f))
         except OSError: pass
-    files.sort(reverse=True); now = _log['world']
+    files.sort(reverse=True); now = world or _log['world']
+    if friend and (not now or session(friend) == now or not any(session(f) == now for _, f in files)): return friend
+    if world: return next((f for _, f in files if session(f) == world), None)
     if now:
         for _, f in files:
             if session(f) == now: return f
@@ -190,6 +194,17 @@ def good_route(t):
     """True for a route the way the tracker writes it down."""
     try: return isinstance(t['got'], list) and isinstance(t['back'], bool) and bool(t['stops']) and all(len(x['pos']) == 3 and all(isinstance(v, (int, float)) for v in x['pos']) and all(isinstance(q[0], str) and isinstance(q[1], (int, float)) and isinstance(q[2], str) for q in x['items']) for x in t['stops'])
     except (TypeError, KeyError, IndexError): return False
+
+
+def aims(t):
+    """What a route is for: the loot of the kinds that were picked, and what was added to a stop by hand. The rest only lies there too."""
+    if isinstance(t.get('main'), list): return {x for x in t['main'] if isinstance(x, str)}      # the route of a friend: they picked
+    want = t.get('want') if isinstance(t.get('want'), dict) else {}; return {q[2] for x in t['stops'] for q in x['items'] if q[0] in want} | set(t.get('extra') or ())
+
+
+def stops_left(t, taken):
+    """The numbers of the stops that are not done: not skipped, and what you go there for is still there. A stop without anything like that is done when it is empty."""
+    main = aims(t); return [i for i, x in enumerate(t['stops']) if i not in t['got'] and any(q[2] not in taken for q in [q for q in x['items'] if q[2] in main] or x['items'])]
 
 
 def good_routes(t):
@@ -1226,7 +1241,7 @@ def gui():
     look['hide'] = [x for x in look['hide'] if isinstance(x, str)] if isinstance(look['hide'], list) else []
     if not look.get('calm'): look['calm'] = True; look['hide'] = sorted({*look['hide'], 'HINT'})      # the bottom line is off until it is turned on, also for who had the tracker before
     look['own'] = {k: v for k, v in look['own'].items() if k in PARTS and re.fullmatch('#[0-9a-fA-F]{6}', str(v))} if isinstance(look['own'], dict) else {}
-    gps = live.Link(LOOT)
+    gps = live.Link(LOOT); together = share.Share(DATA, SAVES, lambda w: newest(w), cfg.get('share'))
     st8 = {'world': None, 'said': None, 'ghost': False, 'near': None, 'tight': None, 'copied': 0, 'which': None, 'key': None, 'new': None, 'busy': False, 'prev': {}, 'time': None, 'done': None, 'pw': None,
            'shown': False, 'until': 0, 'hot': False, 'flip': False, 'seen': False, 'gone': 0,
            'fuel': None, 'last': None, 'warned': False, 'alert': False, 'mini': cfg.get('mini', False), 'next': [], 'title': None, 'calc': None, 'ready': None, 'plan': None, 'rated': None, 'ranks': None, 'proc': None, 'made': None, 'frost': None, 'clear': None, 'menu': False, 'picked': False, 'power': '', 'more': False, 'pin': None, 'live': False, 'floor': None, 'fix': False, 'resume': bool(trip_was.get('route') and not trip_was['route'].get('ended')), 'armed': False, 'copy': None, 'data': None, 'at': None, 'top': 60,
@@ -1256,6 +1271,7 @@ def gui():
     st8['tab'] = next(t for t, v in tabs.items() if st8['page'] in v)
     if st8['tab'] in look['hide'] + ['LOOK']: st8['tab'], st8['page'] = 'PHASES', 'Phase 2'
 
+    newer = renew.Look(NEW, VERSION, cfg.get('renew') is True)
     r = tk.Tk(); r.withdraw(); r.overrideredirect(True); r.title('Pioneer Tracker')
     r.configure(bg=BG, padx=12, pady=8, highlightthickness=1, highlightbackground='#2e3140')
     st8['left'] = 0
@@ -1745,6 +1761,12 @@ def gui():
         languages(); small(row(10), 'START', lambda: (st8.update(menu=False), go(tab='PHASES')), 'main')
         return set()
 
+    def renew_box():                              # not for who runs it from the code: git does it there
+        if not FROZEN: return
+        small(row(4), 'Update by itself', lambda: (newer.flip(not newer.on), changed()), newer.on)
+        tell(row(2), f'Version {newer.ready} is ready. It starts the next time you open the tracker.' if newer.ready else 'New versions come from GitHub. It starts the next time you open the tracker.', OK if newer.ready else DIM)
+        if newer.failed: tell(row(2), 'The new version could not be put in this folder, download it from the page.', HOT)
+
     def look_page():
         st8['title'] = 'Customize'; wide = lambda n: (lambda f: (columns(f, n), f)[1])(row(2, 'grid'))
         def pick(l, n, on, do, colours=None):
@@ -1772,8 +1794,8 @@ def gui():
         title('POWER POP-UPS AND SOUNDS'); pop_switch()
         if 'POWER' in look['hide'] and not quiet: tell(row(2), 'Power warnings still pop up when something is wrong.', DIM)
         small(row(8), 'Reset the whole look', lambda: relook(theme='Night', own={}, size='Normal', panel='Medium', hide=['HINT']))
-        languages(); title('ABOUT'); small(row(), 'Show the welcome page', lambda: go(tab='HELP')); tell(row(), f'Version {VERSION}'); small(row(4), 'Look for a new version', lambda: webbrowser.open(PAGE + '/releases')); small(row(2), 'Report a problem', lambda: webbrowser.open(PAGE + '/issues'))
-        tell(row(2), 'Both open a page in your browser. The tracker itself never goes online.', DIM)
+        languages(); title('ABOUT'); small(row(), 'Show the welcome page', lambda: go(tab='HELP')); tell(row(), f'Version {VERSION}'); renew_box(); small(row(4), 'Look for a new version', lambda: webbrowser.open(PAGE + '/releases')); small(row(2), 'Report a problem', lambda: webbrowser.open(PAGE + '/issues'))
+        tell(row(2), 'Both open a page in your browser. The tracker itself only goes online for Play together and for updates, when you turn them on.', DIM)
         if os.path.exists(ERRORS): small(row(4), 'Copy the error report', lambda: copy_text(open(ERRORS, encoding='utf-8').read()[-8000:], 'errors')); tell(row(2), 'Something went wrong before. You can paste this report in the problem you write.', DIM)
         return set()
 
@@ -1823,7 +1845,7 @@ def gui():
         return {'factory': making, 'todo': todo, 'adds': adds, 'ores': ores, 'nodes': node_n, 'picks': picks, 'want': trip['want'], 'loops': loops, 'shards': shards[0], 'zero': bool(st8.get('zero')), 'gen': st8.get('gen')}
 
     def remember():
-        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes, 'plan': planned()}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': (st8.get('slim') or (WIDE,))[0], 'tall': TALL, 'high': (st8.get('slim') or (0, HIGH))[1], 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'ores': ores, 'nodes': node_n, 'shards': shards[0], 'loops': loops, 'hotkeys': cfg['keys'], 'sinks': sinks, 'board': board, 'flow': drawing, 'sites': sites, 'plot': ground, 'next': cfg.get('next'), 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look, 'map': {**chart, **({'wide': WIDE, 'high': HIGH} if st8.get('slim') else {})}})
+        try: save_json(CFG, {'page': st8['page'], 'double': dbl.get(), 'mini': st8['mini'], 'glass': glass.get(), 'picks': picks, 'trip': {k: v for k, v in trip.items() if k != 'route'}, 'worlds': {**worlds, **({st8['world']: {'route': trip['route'], 'routes': routes, 'plan': planned()}} if st8['world'] else {})}, 'goal': cfg.get('goal', 'Balanced'), 'spot': spot, 'place': cfg.get('place'), 'wide': (st8.get('slim') or (WIDE,))[0], 'tall': TALL, 'high': (st8.get('slim') or (0, HIGH))[1], 'adds': adds, 'quiet': quiet, 'motors': MOTORS, 'factory': making, 'ores': ores, 'nodes': node_n, 'shards': shards[0], 'loops': loops, 'hotkeys': cfg['keys'], 'sinks': sinks, 'board': board, 'flow': drawing, 'sites': sites, 'plot': ground, 'share': together.on, 'renew': newer.on, 'next': cfg.get('next'), 'lang': lang.now, **({'auto': cfg['auto']} if 'auto' in cfg else {}), 'look': look, 'map': {**chart, **({'wide': WIDE, 'high': HIGH} if st8.get('slim') else {})}})
         except OSError: pass
 
     def changed():                                # another page or plan: new list, no announcements
@@ -2305,7 +2327,7 @@ def gui():
         n = math.ceil(sum(up) / 4) * 5; tell(row(), f"High spots: {len(up)}, {sum(up):.0f} m up in all" + ('.' if c.fly or not (trip['build'] and ramps(c)) else f". Ramps take about {n:,} Concrete, you have {c['Cement']:,}"), FG if c.fly or c['Cement'] >= n else HOT)
 
     def pick_page(c):
-        st8['title'] = 'Open to pick your loot'; think(c)
+        st8['title'] = 'Open to pick your loot'; think(c); share_box(c)
         f = row(4); tell(f, 'MAX TRIP', OR, True); small(f, '\u2212', lambda: step(None, -1)); small(f, f"{trip['km']} km" if trip['km'] else 'No limit', lambda: pad_('km'), int(st8.get('pad') == 'km')); small(f, '+', lambda: step(None, 1)); pad_of('km')
         small(f, 'And back', lambda: flick('back'), trip['back'], side='right', padx=(4, 0))
         f = row(3); small(f, 'Skip gas', lambda: flick('nogas'), trip['nogas']); small(f, 'Skip uranium', lambda: flick('norad'), trip['norad'])
@@ -2734,8 +2756,8 @@ def gui():
         st8['next'] = st8['next'][:3]
         return set()
 
-    def mark(i):
-        t = trip['route']; t['got'].append(i); t['at'] = [*t['stops'][i]['pos'], time.time()]; t['to'] = None; changed()
+    def mark(i, got=False):                       # got: you have it, so it also goes from the list of who plays with you
+        t = trip['route']; got and together.here(st8['world']) and together.tick([q[2] for q in t['stops'][i]['items']]); t['got'].append(i); t['at'] = [*t['stops'][i]['pos'], time.time()]; t['to'] = None; changed()
 
     def here(c):                                  # where you are as far as the tracker knows: the stop you marked last, or the last save if that is newer
         if gps.now and gps.now['world'] == st8['world']: return tuple(gps.now['me'])      # the mod knows it right now
@@ -2744,7 +2766,7 @@ def gui():
     def far(c, p): return (route.where(here(c), p) if c.me else '') + f'   {p[0]:.0f}, {p[1]:.0f}'      # how far to the next stop, and where it is
 
     def next_stop():                              # with the key
-        if st8['data'] and trip['route'] and (l := route_left(st8['data'][0])): mark(l[0][0]); play('done')
+        if st8['data'] and trip['route'] and (l := route_left(st8['data'][0])): mark(l[0][0], True); play('done')
 
     def arrow(c):                                 # the small strip while you follow a route. True if there is one
         l = route_left(c) if trip['route'] and not st8['resume'] else []; me = here(c)
@@ -2778,10 +2800,10 @@ def gui():
         if on != bool(st8.get('hears')): st8['hears'] = on; st8.get('ear') and u.PostThreadMessageW(st8['ear'], 0x8001, 0, 0)
 
     def route_left(c, t=None):                            # [(number, stop with only what is still there)]
-        info = {l[3]: l for l in LOOT}; todo = []; t = t or trip['route'] or {'stops': [], 'got': []}
+        info = {l[3]: l for l in LOOT}; todo = []; t = t or trip['route'] or {'stops': [], 'got': []}; on = set(stops_left(t, c.taken))
         for i, x in enumerate(t['stops']):
             left = [(info[q[2]][0], *info[q[2]][1:2], *info[q[2]][3:]) for q in x['items'] if q[2] not in c.taken and q[2] in info]
-            if left and i not in t['got']: todo.append((i, {'pos': x['pos'], 'items': left}))
+            if left and i in on: todo.append((i, {'pos': x['pos'], 'items': left}))
         to = t.get('to')                          # the one you are going to comes first
         if isinstance(to, list) and to: todo.sort(key=lambda x: not any(q[2] == to[0] for q in t['stops'][x[0]]['items']))
         return todo
@@ -2856,7 +2878,53 @@ def gui():
         return set()
 
     def stops_page(c):
-        route_check(c); d = stops_list(c); old_routes(c); return d
+        route_check(c); share_box(c); d = stops_list(c); old_routes(c); return d
+
+    def share_box(c):                             # PLAY TOGETHER, on top of ROUTES
+        on, here_ = together.on, together.here(st8['world'])
+        if on and together.why: tell(row(4), together.why, HOT)
+        for who, n in sorted(together.friends.items()) if here_ else ():
+            left = [x for x in n['stops'] if any(q[2] not in c.taken for q in x['items'])]
+            if not left or n['with'] or trip['route'] and trip['route'].get('with') == who: continue
+            f = row(4); words = f'The route of your friend: {len(left)} stops'; tell(f, words, OK, True); f = row(2) if crowded(words, 'Take the same route') else f; small(f, 'Take the same route', lambda who=who: same_route(who), 'main', side='right', padx=(4, 0))
+        if not unfold(('share',), 'Play together' + (f": {on['world'] or 'on'}" if on else ''), OK if on else FG): return
+        if not on:
+            tell(row(3), "See the same world and each other's routes. What one of you takes disappears for both."); f = row(4)
+            small(f, 'Share this world', lambda: (together.start(st8['world']), changed()), 'main') if st8['world'] else None
+            small(row(3), 'Join with the code you copied', join_copied)
+            if st8.get('no_code'): tell(row(2), 'There is no code in what you copied', HOT)
+            tell(row(3), 'It goes over the internet, locked with your code. Give the code only to friends: it shows them this world.', DIM); return
+        if on['host']: f = row(4); tell(f, 'Your code:'); tell(f, on['code'], OR, True); copy = time.time() - st8['copied'] < 2 and st8['which'] == 'share'; small(f, 'Copied!' if copy else 'Copy', lambda: copy_text(on['code'], 'share'), copy and 'main', side='right', padx=(4, 0))
+        if not together.why: tell(row(3), 'Connected' if together.friends else 'Waiting for your friend...', OK if together.friends else DIM)
+        small(row(4), 'Stop sharing', lambda: (together.stop(), changed()))
+
+    def join_copied():                            # the window never takes the keyboard, so the code comes from what was copied
+        try: code = share.clean(r.clipboard_get())
+        except tk.TclError: code = None
+        st8['no_code'] = not code
+        if code: together.join(code); remember()
+        if st8['data']: changed()
+        elif not code: news.config(text=lang.tr('There is no code in what you copied'), bg=HOT); st8['no_until'] = time.time() + 4
+        else: news.config(text=lang.tr('Waiting for your friend...'), bg=GOOD)
+
+    def same_route(who):
+        n = together.friends.get(who); c = st8['data'][0]
+        if not n or not n['stops']: return
+        pause(); st8['resume'] = False; trip['route'] = {'start': time.time(), 'stops': json.loads(json.dumps(n['stops'])), 'got': [], 'back': n['back'], 'main': n['main'], 'with': who, 'walked': 0, 'saw': st8['time'], 'was': list(c.me) if c.me else None}; go('Stops')
+
+    def together_tick():                          # what the others have, and what they see of you
+        if together.on and not together.on['world'] and together.file() and (n := session(together.file())): together.on['world'] = n; remember()
+        if not st8['data']: return
+        c, t = st8['data'][0], trip['route']; here_ = together.here(st8['world']); on_way = here_ and t and not t.get('ended') and not st8['resume']
+        if here_: together.tell([x for x in ({'pos': x['pos'], 'items': [q for q in x['items'] if q[2] not in c.taken]} for x in (t['stops'][i] for i in stops_left(t, c.taken))) if x['items']] if on_way else [], bool(t and t['back']), bool(on_way and t.get('with') in together.friends), sorted(aims(t)) if on_way else [])
+        if not together.changed: return
+        together.changed = False; n = together.friends.get(t.get('with')) if on_way else None
+        if n and n['stops']:                      # you walk the same route: when it is planned again, so is yours
+            left = {i for i, _ in route_left(c)}; skipped = {q[2] for i in t['got'] if i < len(t['stops']) for q in t['stops'][i]['items']}; ids = lambda l: [{q[2] for q in x['items']} - c.taken for x in l]
+            new = [x for x in n['stops'] if not {q[2] for q in x['items']} <= skipped | c.taken]
+            if new and ids(new) != ids([x for i, x in enumerate(t['stops']) if i in left]):
+                t['got'] = [m for m, i in enumerate(i for i in range(len(t['stops'])) if i not in left) if i in t['got']]; t['stops'] = [x for i, x in enumerate(t['stops']) if i not in left] + json.loads(json.dumps(new)); t['main'], t['to'] = sorted({*(t.get('main') or ()), *n['main']}), None
+        gps_taken(c); remember(); draw(*st8['data'])
 
     def copy_one(f, pos, which):                  # the coordinates of one place, the way the map shows them
         on = time.time() - st8['copied'] < 2 and st8['which'] == which
@@ -2916,7 +2984,10 @@ def gui():
         a.paint((BG, BTN, SEL, FG, DIM), Z); a.now = gps.now; a.show(path, map_layers(c), here(c) if 'me' in chart['on'] else None, [(i + 1, x['pos'][0], x['pos'][1], f"{i + 1}. {label(x)}\n{x['pos'][0]:.0f}, {x['pos'][1]:.0f}") for i, x in stops] if 'route' in chart['on'] else [])
 
     def gps_taken(c):                             # what is gone in the running game, before it is in a save. True if that is news
-        new = c.kept | gps.taken(GPS_KINDS) if gps.now and gps.now['world'] == st8['world'] else c.kept; was_, c.taken = c.taken, new; return was_ != new
+        live_ = gps.taken(GPS_KINDS) - c.kept if gps.now and gps.now['world'] == st8['world'] else set(); new = c.kept | live_
+        if together.here(st8['world']):
+            fresh_ = live_ - set(together.on['ticks']); fresh_ and together.tick(fresh_); new = new | together.gone(st8['time'])
+        was_, c.taken = c.taken, new; return was_ != new
 
     def gps_tick():                               # every two seconds at most, that is how often the mod writes
         if time.time() < st8.get('gps_at', 0): return
@@ -3029,7 +3100,7 @@ def gui():
             for _, x in todo:
                 for q in x['items']: bag[q[0]] += q[1]
             need = route.slots(bag, space); tell(row(), f"Needs {need} slot{'s' * (need != 1)}, " + (f"you have {space['free']} free." if space['free'] else 'no free slots.') + (f" Empty {need - space['free']} first." if need > space['free'] else ''), HOT if need > space['free'] else FG); bag = Counter()
-        f = row(4); small(f, 'Making the copy...' if st8['made'] == 'busy' else 'ADD STOPS TO MY MAP', lambda: st8['made'] == 'busy' or (map_copy(c), changed()), 'main')
+        f = row(4); small(f, 'Making the copy...' if st8['made'] == 'busy' else 'ADD STOPS TO MY MAP', lambda: st8['made'] == 'busy' or (map_copy(c), changed()), 'main') if st8['key'][0] != together.file() else None      # not in the world of a friend: the copy would go nowhere
         small(row(3) if crowded('ADD STOPS TO MY MAP', 'SMALL MAP') else f, 'SMALL MAP', lambda: (st8.update(mini=True), changed()), 'main')
         if live and not t.get('full'): small(row(4), 'Plan again from here', lambda: (replan(c, True), changed()))
         f = row(4); small(f, 'Crash pods on the way', lambda: flick('pods'), trip['pods']); f = row(3) if crowded('\u2713 Crash pods on the way', 'Stop route') else f; small(f, 'Stop route', lambda: (pause(), go('Pick')), side='right', padx=(4, 0))
@@ -3097,7 +3168,7 @@ def gui():
         for j, (i, x) in enumerate(todo):
             on_the_way(j)
             if not j: put(make(tk.Label, row(8), text='YOU ARE GOING HERE' if t.get('to') else 'NEXT STOP', bg='#fa9549', fg='#0b0d12', font=('Segoe UI', 10, 'bold'), padx=8, pady=1), 'pack', side='left')
-            f = row(8 if j else 2); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(at, x['pos']), DIM); f = row(2) if crowded(f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", route.where(at, x['pos']), 'Skip', 'Copy', *['Go here'][:j]) else f; small(f, 'Skip', lambda i=i: mark(i), side='right', padx=(4, 0)); copy_one(f, x['pos'], f'stop{i}'); j and small(f, 'Go here', lambda i=i: go_here(i), side='right', padx=(4, 0))
+            f = row(8 if j else 2); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(at, x['pos']), DIM); f = row(2) if crowded(f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", route.where(at, x['pos']), 'Skip', 'Copy', 'Go here' if j else 'Got it' if together.here(st8['world']) else '') else f; small(f, 'Skip', lambda i=i: mark(i), side='right', padx=(4, 0)); copy_one(f, x['pos'], f'stop{i}'); j and small(f, 'Go here', lambda i=i: go_here(i), side='right', padx=(4, 0)); not j and together.here(st8['world']) and small(f, 'Got it', lambda i=i: mark(i, True), 'main', side='right', padx=(4, 0))
             n = Counter()
             for q in x['items']: n[q[0]] += q[1]
             was_ = route.slots(bag, space) if space else 0; bag.update(n); more = route.slots(bag, space) - was_ if space else 0
@@ -3302,7 +3373,8 @@ def gui():
             else: again = False
             if again and st8['page'] == 'Pick' or isinstance(st8['made'], tuple) and len(st8['made']) == 2 and st8['made'] is not st8.get('told'):
                 st8['told'] = st8['made'] if isinstance(st8['made'], tuple) else None; draw(*st8['data'])
-            calm_down(); fuel_check(); gps_tick()
+            calm_down(); fuel_check(); gps_tick(); together_tick()
+            if newer.changed: newer.changed = False; st8['data'] and st8['tab'] == 'LOOK' and draw(*st8['data'])
             if st8['shown']:
                 fit(); on_top()
                 if glass.get() and not st8['live']: adapt()
@@ -3311,8 +3383,8 @@ def gui():
             if st8['said'] and time.time() > st8['said']:
                 st8['said'] = None
                 if not st8['alert']: news.grid_forget()
-            p = newest()
-            if not p and not st8['time']: head.config(text='No save yet'); news.config(text='Play a bit and save once. This fills in by itself.', bg=GOOD); news.grid(row=1, column=0, sticky='we', pady=(6, 0))
+            p = newest(friend=together.file())
+            if not p and not st8['time']: head.config(text='No save yet'); time.time() > st8.get('no_until', 0) and news.config(text=lang.tr('Waiting for your friend...') if together.on else lang.tr('Play a bit and save once. This fills in by itself.') + '\n\n' + lang.tr('To play with a friend, copy the code and click here.'), bg=GOOD, cursor='hand2'); news.bind('<Button-1>', lambda e: st8['data'] or join_copied()); news.grid(row=1, column=0, sticky='we', pady=(6, 0))
             if p and not st8['busy']:
                 st = os.stat(p); key = (p, st.st_mtime, st.st_size)
                 if key != st8['key'] and time.time() - st.st_mtime > (1 if st8['armed'] else 3):
@@ -3364,6 +3436,7 @@ def gui():
 
 if __name__ == '__main__':
     sys.excepthook = log_error; threading.excepthook = lambda a: log_error(a.exc_type, a.exc_value, a.exc_traceback)
+    if not {'--once', '--route', '--map', '--with-world'} & set(sys.argv) and not is_open() and renew.start(NEW, VERSION, os.path.dirname(sys.executable), sys.argv[1:]): sys.exit()      # not while Steam runs it from the same folder
     if '--once' in sys.argv:
         p = newest(); t = time.time(); c, ph, pw = read(p); print(pw, os.path.basename(p), 'phase', ph, 'secs %.1f' % (time.time() - t))
         print('somersloops in:', c.boost)

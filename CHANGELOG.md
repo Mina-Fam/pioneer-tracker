@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.39
+
+- **Play together**, under ROUTES. Press Share this world, give your friend the code, and their tracker shows your world too, with their own position and their own pockets. It follows every save of the game.
+- You see each other's route and can take the same one with one click. Press Got it at a stop and it is gone from both lists, without waiting for a save. A wrong click heals with the next save.
+- It is off until you press Share. The save and the route are locked on your PC with the code before they go over the internet, so the server in between cannot read them. It forgets them after 7 days, or at once when you press Stop sharing.
+- ROUTES: a stop is done as soon as you have what you picked, also when other things are still lying there.
+- **Update by itself**, under CUSTOMIZE, ABOUT. Off until you turn it on. It gets new versions from GitHub, checks the file and starts it the next time you open the tracker.
+
 ## 0.1.38
 
 - Ready for the mod Pioneer GPS, which comes out later, on the same PC. MAP shows where you are right now, your way, the next stop and the friends who share with you. Loot disappears as soon as it is taken in the game, without a save.

@@ -96,6 +96,39 @@ class World(unittest.TestCase):
         self.assertTrue(T.can_research('Research_Quartz_1_1_C', c)); self.assertFalse(T.can_research('Research_Quartz_2_C', c)); self.assertFalse(T.can_research('Research_Caterium_0_C', c))
 
 
+class Sharing(unittest.TestCase):
+    def test_code(self):
+        c = T.share.new_code(); self.assertEqual(T.share.clean(f'here: {c.lower()}, ok'), c); self.assertIsNone(T.share.clean('hello there my dear friend')); self.assertNotEqual(T.share.keys(c)[0], T.share.keys(T.share.new_code())[0])
+
+    def test_lock(self):
+        k = T.share.keys('ABCD-EFGH-2345-WXYZ')[1]; b = T.share.lock(k, b'save', b'hello' * 99); self.assertNotIn(b'hello', b); self.assertEqual(T.share.unlock(k, b'save', b), b'hello' * 99)
+        for what, x in ((b'note', b), (b'save', b[:-1] + bytes([b[-1] ^ 1])), (b'save', b[:9])): self.assertRaises(ValueError, T.share.unlock, k, what, x)
+
+    def test_only_good_things_come_in(self):
+        self.assertIsNone(T.share.good_note([])); n = T.share.good_note({'gone': {'a': 5, 'b': 'x', 'c': -1}, 'stops': [{'pos': [1, 2, float('nan')], 'items': [['a', 1, 'b']]}, ROUTE['stops'][0], 7]})
+        self.assertEqual((n['gone'], len(n['stops']), n['with']), ({'a': 5}, 1, False)); self.assertEqual(T.share.good({'code': '../..', 'world': 'x', 'host': True}), {})
+
+
+class Done(unittest.TestCase):
+    T_ = {'stops': [{'pos': [0, 0, 0], 'items': [['Somersloop', 1, 's'], ['Wire', 50, 'w']]}, {'pos': [9, 0, 0], 'items': [['Wire', 9, 'x']]}], 'got': [], 'want': {'Somersloop': 0}, 'back': True}
+    def test_rest_may_stay(self):
+        self.assertEqual(T.stops_left(self.T_, set()), [0, 1]); self.assertEqual(T.stops_left(self.T_, {'w'}), [0, 1]); self.assertEqual(T.stops_left(self.T_, {'s'}), [1]); self.assertEqual(T.stops_left(self.T_, {'s', 'x'}), [])
+
+    def test_added_by_hand_counts(self): self.assertEqual(T.stops_left({**self.T_, 'extra': ['w']}, {'s'}), [0, 1])
+    def test_route_of_a_friend(self): t = {**self.T_, 'main': ['s']}; del t['want']; self.assertEqual(T.stops_left(t, {'s'}), [1])
+    def test_older_routes(self): t = dict(self.T_); del t['want']; self.assertEqual(T.stops_left(t, {'s'}), [0, 1]); self.assertEqual(T.stops_left({**t, 'got': [0]}, set()), [1])
+
+
+class Updates(unittest.TestCase):
+    def rel(self, v, **k): return {'tag_name': v, 'assets': [{'name': 'PioneerTracker.zip', 'size': 9, 'digest': 'sha256:' + 'a' * 64, 'browser_download_url': T.renew.FROM + v + '/PioneerTracker.zip', **k}]}
+
+    def test_newest(self):
+        l = [self.rel('v0.1.9'), self.rel('v0.1.40'), self.rel('v0.1.39')]; self.assertEqual(T.renew.pick(l, '0.1.39')[0], (0, 1, 40)); self.assertIsNone(T.renew.pick(l, '0.1.40'))
+
+    def test_only_from_the_page(self):
+        for k in ({'browser_download_url': 'https://example.com/x.zip'}, {'digest': None}, {'size': 9 ** 12}, {'name': 'other.zip'}): self.assertIsNone(T.renew.pick([self.rel('v9.0.0', **k)], '0.1.39'), k)
+
+
 class Languages(unittest.TestCase):
     def tearDown(self): T.lang.use('en')
 

@@ -1,0 +1,20 @@
+name = "pioneer-tracker"
+main = "worker.js"
+compatibility_date = "2026-06-01"
+workers_dev = true
+
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "BOX"
+class_name = "Box"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Box"]
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "7301"
+simple = { limit = 60, period = 60 }
