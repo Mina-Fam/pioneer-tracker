@@ -970,3 +970,5 @@ Version {} is ready = Sürüm {} hazır
 It starts the next time you open the tracker = Programı bir sonraki açışında başlar
 New versions come from GitHub = Yeni sürümler GitHub'dan gelir
 The new version could not be put in this folder, download it from the page = Yeni sürüm bu klasöre konulamadı, sayfadan indir
+Our bags together = Çantalarımız birlikte
+Open the crash pod, then take the wreckage apart for a few more parts = Kapsülü aç, sonra birkaç parça daha için enkazı sök

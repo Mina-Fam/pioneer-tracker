@@ -970,3 +970,5 @@ Version {} is ready = Phiên bản {} đã sẵn sàng
 It starts the next time you open the tracker = Nó bắt đầu vào lần tới bạn mở chương trình
 New versions come from GitHub = Phiên bản mới đến từ GitHub
 The new version could not be put in this folder, download it from the page = Không đặt được phiên bản mới vào thư mục này, hãy tải xuống từ trang
+Our bags together = Gộp túi của chúng ta
+Open the crash pod, then take the wreckage apart for a few more parts = Mở khoang rơi, rồi tháo dỡ xác tàu để lấy thêm vài linh kiện

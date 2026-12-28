@@ -970,3 +970,5 @@ Version {} is ready = Версія {} готова
 It starts the next time you open the tracker = Вона запуститься, коли ти наступного разу відкриєш трекер
 New versions come from GitHub = Нові версії приходять з GitHub
 The new version could not be put in this folder, download it from the page = Нову версію не вдалося покласти в цю теку, завантаж її зі сторінки
+Our bags together = Наші сумки разом
+Open the crash pod, then take the wreckage apart for a few more parts = Відкрий капсулу, потім розбери уламки, щоб отримати ще трохи деталей

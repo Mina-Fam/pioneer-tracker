@@ -970,3 +970,5 @@ Version {} is ready = D'Versioun {} ass prett
 It starts the next time you open the tracker = Si start, wann s du den Tracker déi nächst Kéier opméchs
 New versions come from GitHub = Nei Versioune komme vu GitHub
 The new version could not be put in this folder, download it from the page = Déi nei Versioun konnt net an dësen Dossier geluecht ginn, lued se vun der Säit erof
+Our bags together = Eis Täschen zesummen
+Open the crash pod, then take the wreckage apart for a few more parts = Maach d'Kapsel op a bau dann de Wrack ausernee fir e puer Deeler méi

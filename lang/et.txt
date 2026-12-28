@@ -970,3 +970,5 @@ Version {} is ready = Versioon {} on valmis
 It starts the next time you open the tracker = See käivitub järgmisel korral, kui programmi avad
 New versions come from GitHub = Uued versioonid tulevad GitHubist
 The new version could not be put in this folder, download it from the page = Uut versiooni ei saanud sellesse kausta panna, laadi see lehelt alla
+Our bags together = Meie kotid koos
+Open the crash pod, then take the wreckage apart for a few more parts = Ava kapsel ja võta siis rusud lahti, saad veel mõne osa

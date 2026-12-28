@@ -119,6 +119,12 @@ class Done(unittest.TestCase):
     def test_older_routes(self): t = dict(self.T_); del t['want']; self.assertEqual(T.stops_left(t, {'s'}), [0, 1]); self.assertEqual(T.stops_left({**t, 'got': [0]}, set()), [1])
 
 
+class Bags(unittest.TestCase):
+    def test_together(self):
+        a, b = (10, [('Rotor', 5)]), (20, [('Wire', 9), ('Rotor', 2)])
+        self.assertEqual(T.bags(a, [b], True), (30, [('Rotor', 5), ('Wire', 9), ('Rotor', 2)])); self.assertEqual(T.bags(a, [b], None), a); self.assertIsNone(T.bags(None, [b], True)); self.assertEqual(T.bags(a, [], True), a)
+
+
 class Updates(unittest.TestCase):
     def rel(self, v, **k): return {'tag_name': v, 'assets': [{'name': 'PioneerTracker.zip', 'size': 9, 'digest': 'sha256:' + 'a' * 64, 'browser_download_url': T.renew.FROM + v + '/PioneerTracker.zip', **k}]}
 

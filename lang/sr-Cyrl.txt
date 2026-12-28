@@ -970,3 +970,5 @@ Version {} is ready = Верзија {} је спремна
 It starts the next time you open the tracker = Покреће се кад следећи пут отвориш tracker
 New versions come from GitHub = Нове верзије долазе са GitHub-а
 The new version could not be put in this folder, download it from the page = Нова верзија није могла да се стави у ову фасциклу, преузми је са странице
+Our bags together = Наше торбе заједно
+Open the crash pod, then take the wreckage apart for a few more parts = Отвори капсулу, па растави олупину за још неколико делова

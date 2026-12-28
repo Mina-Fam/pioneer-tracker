@@ -970,3 +970,5 @@ Version {} is ready = Versiunea {} este gata
 It starts the next time you open the tracker = Pornește data viitoare când deschizi trackerul
 New versions come from GitHub = Versiunile noi vin de pe GitHub
 The new version could not be put in this folder, download it from the page = Versiunea nouă nu a putut fi pusă în acest dosar, descarc-o de pe pagină
+Our bags together = Rucsacurile noastre împreună
+Open the crash pod, then take the wreckage apart for a few more parts = Deschide capsula, apoi demontează epava pentru încă câteva piese

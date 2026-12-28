@@ -970,3 +970,5 @@ Version {} is ready = الإصدار {} جاهز
 It starts the next time you open the tracker = يبدأ في المرة القادمة التي تفتح فيها البرنامج
 New versions come from GitHub = الإصدارات الجديدة تأتي من GitHub
 The new version could not be put in this folder, download it from the page = تعذر وضع الإصدار الجديد في هذا المجلد، نزّله من الصفحة
+Our bags together = حقائبنا معًا
+Open the crash pod, then take the wreckage apart for a few more parts = افتح الكبسولة ثم فكك الحطام لتحصل على بعض القطع الإضافية

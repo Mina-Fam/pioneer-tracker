@@ -970,3 +970,5 @@ Version {} is ready = Versio {} estas preta
 It starts the next time you open the tracker = Ĝi startas la venontan fojon, kiam vi malfermas la programon
 New versions come from GitHub = Novaj versioj venas de GitHub
 The new version could not be put in this folder, download it from the page = La nova versio ne povis esti metita en ĉi tiun dosierujon, elŝutu ĝin de la paĝo
+Our bags together = Niaj sakoj kune
+Open the crash pod, then take the wreckage apart for a few more parts = Malfermu la kapsulon, poste malmuntu la vrakon por kelkaj pliaj partoj

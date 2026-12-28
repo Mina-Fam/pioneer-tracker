@@ -970,3 +970,5 @@ Version {} is ready = Version {} är klar
 It starts the next time you open the tracker = Den startar nästa gång du öppnar trackern
 New versions come from GitHub = Nya versioner kommer från GitHub
 The new version could not be put in this folder, download it from the page = Den nya versionen kunde inte läggas i den här mappen, ladda ner den från sidan
+Our bags together = Våra väskor tillsammans
+Open the crash pod, then take the wreckage apart for a few more parts = Öppna kapseln och ta sedan isär vraket för några delar till

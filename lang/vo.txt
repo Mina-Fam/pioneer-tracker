@@ -970,3 +970,5 @@ Version {} is ready = Edition {} is ready
 It starts the next time you open the tracker = It beginneth when next thou openest the tracker
 New versions come from GitHub = Newer editions come from GitHub
 The new version could not be put in this folder, download it from the page = The newer edition could not be laid in this folder, fetch it from the page
+Our bags together = Our packs as one
+Open the crash pod, then take the wreckage apart for a few more parts = Open the pod, then take the wreck asunder for some few parts more

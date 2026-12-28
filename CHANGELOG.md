@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.40
+
+- ROUTES: **Our bags together** counts the free slots of everybody in the world, so the route holds more when you play with a friend. It turns on by itself the first time you use Play together.
+- ROUTES: at a crash site it reminds you to take the wreckage apart too, after you opened the pod. That gives a few more parts.
+
 ## 0.1.39
 
 - **Play together**, under ROUTES. Press Share this world, give your friend the code, and their tracker shows your world too, with their own position and their own pockets. It follows every save of the game.

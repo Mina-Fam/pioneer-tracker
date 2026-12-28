@@ -970,3 +970,5 @@ Version {} is ready = संस्करण {} तैयार है
 It starts the next time you open the tracker = यह अगली बार ट्रैकर खोलने पर शुरू होगा
 New versions come from GitHub = नए संस्करण GitHub से आते हैं
 The new version could not be put in this folder, download it from the page = नया संस्करण इस फ़ोल्डर में नहीं रखा जा सका, इसे पेज से डाउनलोड करें
+Our bags together = हमारे बैग साथ में
+Open the crash pod, then take the wreckage apart for a few more parts = पॉड खोलें, फिर कुछ और पुर्जों के लिए मलबा तोड़ें

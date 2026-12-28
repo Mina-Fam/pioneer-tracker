@@ -970,3 +970,5 @@ Version {} is ready = 版本 {} 已准备好
 It starts the next time you open the tracker = 下次打开工具时启用
 New versions come from GitHub = 新版本来自 GitHub
 The new version could not be put in this folder, download it from the page = 新版本无法放进这个文件夹，请从页面下载
+Our bags together = 我们的背包合在一起
+Open the crash pod, then take the wreckage apart for a few more parts = 打开坠落舱，然后拆掉残骸，可以多拿一些零件

@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, gamemap, land, lang, lines, live, plot, real, route, share, subprocess, update as renew
 
-VERSION = '0.1.39'
+VERSION = '0.1.40'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -207,6 +207,11 @@ def stops_left(t, taken):
     main = aims(t); return [i for i, x in enumerate(t['stops']) if i not in t['got'] and any(q[2] not in taken for q in [q for q in x['items'] if q[2] in main] or x['items'])]
 
 
+def bags(mine, mates, both):
+    """What can be carried: (slots, [(item, amount)]). both: your friends carry too."""
+    return (mine[0] + sum(b[0] for b in mates), mine[1] + [x for b in mates for x in b[1]]) if both and mine else mine
+
+
 def good_routes(t):
     """The finished and half done routes, less what is not one."""
     t = t if isinstance(t, dict) else {}; l = lambda k: t[k] if isinstance(t.get(k), list) else []
@@ -370,11 +375,13 @@ def read(path):
     for name, _, d in objs:
         if name.endswith(b'.SchematicManager'): c.own, c.put = milestones(d)
         if name.endswith(b'.ResearchManager'): c.trees = {x.decode() for x in re.findall(rb'\.BPD_ResearchTree_(\w+)_C\0', d)}      # MAM trees that are open
-    c.pockets, c.sunk = None, [0, 0]
+    c.pockets, c.mates, c.sunk = None, [], [0, 0]      # yours, and those of who plays with you
     for name, actor, d in objs:
-        if not actor and c.pockets is None and re.search((who or r'Char_Player_C_\d+').encode() + rb'\.inventory$', name):      # (slots, [(item, amount)] of the used ones)
+        if not actor and re.search(rb'Char_Player_C_\d+\.inventory$', name):      # (slots, [(item, amount)] of the used ones)
             used = [(m.group(1).decode(), amount_after(d, m.end(), b'NumItems') or 0) for m in re.finditer(rb'\.(\w+_C)\0', d)]
-            c.pockets = (d.count(b'NumItems\0'), [(k[5:-2] if k.startswith('Desc_') else k, v) for k, v in used if v])
+            bag_ = (d.count(b'NumItems\0'), [(k[5:-2] if k.startswith('Desc_') else k, v) for k, v in used if v])
+            if c.pockets is None and (not who or re.search(who.encode() + rb'\.inventory$', name)): c.pockets = bag_
+            else: c.mates.append(bag_)
         elif name.endswith(b'.ResourceSinkSubsystem'):
             k = d.find(b'mTotalPoints\0'); k = d.find(b'Int64Property\0', k) if k >= 0 else -1      # normal points, DNA points
             if k >= 0:
@@ -2335,6 +2342,7 @@ def gui():
         if c.pockets:
             free = c.pockets[0] - len(c.pockets[1]); f = row(3); tell(f, 'POCKETS', OR, True)
             small(f, {'now': f"{free} free slot{'s' * (free != 1)} now" if free else 'No free slots', 'empty': f'I empty them first ({c.pockets[0]})'}[trip['space']], lambda: (trip.update(space={'now': 'empty', 'empty': 'now'}[trip['space']]), changed()), True)
+            if c.mates: small(row(3) if crowded('POCKETS', f'I empty them first ({c.pockets[0]})', 'Our bags together') else f, 'Our bags together', lambda: (trip.update(both=not trip.get('both')), changed()), bool(trip.get('both')))
         f = row(3); small(f, 'Take all at a stop', lambda: flick('grab'), trip['grab'])
         if c.fly: tell(f, 'You have a jetpack', DIM)
         elif ramps(c): small(row(3) if crowded('Take all at a stop', 'Ramps for high spots') else f, 'Ramps for high spots', lambda: flick('build'), trip['build'])
@@ -2917,6 +2925,7 @@ def gui():
         if not st8['data']: return
         c, t = st8['data'][0], trip['route']; here_ = together.here(st8['world']); on_way = here_ and t and not t.get('ended') and not st8['resume']
         if here_: together.tell([x for x in ({'pos': x['pos'], 'items': [q for q in x['items'] if q[2] not in c.taken]} for x in (t['stops'][i] for i in stops_left(t, c.taken))) if x['items']] if on_way else [], bool(t and t['back']), bool(on_way and t.get('with') in together.friends), sorted(aims(t)) if on_way else [])
+        if together.friends and here_ and 'both' not in trip: trip['both'] = True; together.changed = True      # two people carry more; can be turned off under Pick loot
         if not together.changed: return
         together.changed = False; n = together.friends.get(t.get('with')) if on_way else None
         if n and n['stops']:                      # you walk the same route: when it is planned again, so is yours
@@ -3173,6 +3182,7 @@ def gui():
             for q in x['items']: n[q[0]] += q[1]
             was_ = route.slots(bag, space) if space else 0; bag.update(n); more = route.slots(bag, space) - was_ if space else 0
             tell(row(), ',  '.join(f'{q} {k}' for k, q in n.most_common()) + (f"   ({more} slot{'s' * (more != 1)})" if more else ''))
+            if not j and any(l[0] == 'Crash Pod' and math.dist(l[2], x['pos']) < 40 for l in LOOT): tell(row(), 'Open the crash pod, then take the wreckage apart for a few more parts', DIM)
             warn = route.warnings(x, have)
             if warn: tell(row(), ', '.join(warn), '#e39a80')
             also(f'stop{i}', x['pos'], by_stop[i], warn, i)
@@ -3202,7 +3212,7 @@ def gui():
         st8['choices'] = options(c, costs, rater.d); st8['recs'] = chosen(st8['choices'], costs, picks, c.boost)
         draw_nav(c)
         start(body)
-        page, done = st8['page'], set(); follow(c); replan(c); route_check(c)
+        c.own_bag = getattr(c, 'own_bag', c.pockets); c.pockets = bags(c.own_bag, c.mates, trip.get('both')); page, done = st8['page'], set(); follow(c); replan(c); route_check(c)
         if st8['resume'] and trip['route'] and route_left(c): sloop.grid_remove(); return finish(half_done(c), 'Later keeps it under ROUTES, My route')
         if st8['tab'] == 'ROUTE': sloop.grid_remove(); return finish(pick_page(c) if page == 'Pick' else spots_page(c) if page == 'Spots' else stops_page(c), 'Straight line distances, from where you were at the last save')
         if st8['tab'] == 'MAP': sloop.grid_remove(); return finish(map_page(c), 'From your last save')

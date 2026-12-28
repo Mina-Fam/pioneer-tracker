@@ -970,3 +970,5 @@ Version {} is ready = La versione {} è pronta
 It starts the next time you open the tracker = Parte la prossima volta che apri il tracker
 New versions come from GitHub = Le nuove versioni arrivano da GitHub
 The new version could not be put in this folder, download it from the page = Non è stato possibile mettere la nuova versione in questa cartella, scaricala dalla pagina
+Our bags together = I nostri zaini insieme
+Open the crash pod, then take the wreckage apart for a few more parts = Apri la capsula, poi smonta i rottami per qualche pezzo in più

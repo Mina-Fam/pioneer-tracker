@@ -970,3 +970,5 @@ Version {} is ready = Verzia {} je pripravená
 It starts the next time you open the tracker = Spustí sa, keď nabudúce otvoríš tracker
 New versions come from GitHub = Nové verzie prichádzajú z GitHubu
 The new version could not be put in this folder, download it from the page = Novú verziu sa nepodarilo dať do tohto priečinka, stiahni ju zo stránky
+Our bags together = Naše batohy spolu
+Open the crash pod, then take the wreckage apart for a few more parts = Otvor kapsulu a potom rozober vrak, dostaneš ešte pár dielov

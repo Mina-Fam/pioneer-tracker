@@ -970,3 +970,5 @@ Version {} is ready = Parys yw versyon {}
 It starts the next time you open the tracker = Y hwra dalleth an nessa prys may hwrylli ygeri an tracker
 New versions come from GitHub = Versyons nowydh a dheu diworth GitHub
 The new version could not be put in this folder, download it from the page = Ny yllys gorra an versyon nowydh y'n plegel ma, iskarg ev diworth an folen
+Our bags together = Agan seghyer warbarth
+Open the crash pod, then take the wreckage apart for a few more parts = Ygor an poken, ena digoweth an gwrek rag nebes rannow moy
