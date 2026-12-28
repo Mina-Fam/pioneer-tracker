@@ -975,3 +975,5 @@ Multiplayer = Playing with others
 Share my factory plan = Show my workshop layout
 The factory plan of your friend = The workshop layout of your friend
 Add it to my plan = Put it with mine
+Keep the tracker open while you play = Leave the tracker running while you play
+Your friend gets no new saves without it = Your friend sees no new saves otherwise

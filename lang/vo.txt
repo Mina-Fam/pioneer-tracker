@@ -975,3 +975,5 @@ Multiplayer = Fellowship
 Share my factory plan = Share mine own factory plot
 The factory plan of your friend = The factory plot of thy friend
 Add it to my plan = Add it unto my plot
+Keep the tracker open while you play = Keep thy tracker open whilst thou playest
+Your friend gets no new saves without it = Without it thy friend receiveth no new saves

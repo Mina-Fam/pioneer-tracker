@@ -82,6 +82,28 @@ def my_number(saves):
     return os.path.basename(max(l, key=os.path.getmtime)) if l else 'friend'
 
 
+class Keep:
+    """Sends the saves of a world you share while the window is closed. Lives in the small helper beside the game (watch in tracker.pyw)."""
+    def __init__(self, on, newest_of, is_open): self.on, self.newest_of, self.is_open, self.sent = on, newest_of, is_open, None      # on: gives the part of the settings, read anew each time
+    def step(self):
+        """One look. True when a save went out."""
+        if self.is_open(): self.sent = None; return False      # the window does it
+        on = good(self.on())
+        if not on or not on['host'] or not SERVER: return False
+        f = self.newest_of(on['world'])
+        if not f: return False
+        st = os.stat(f); mark = (on['code'], f, st.st_mtime, st.st_size); old = time.time() - st.st_mtime
+        if mark == self.sent or old < 3 or st.st_size > MOST - 1000: return False
+        with open(f, 'rb') as x: b = x.read()
+        if len(b) != st.st_size or self.is_open(): return False
+        box, key = keys(on['code']); ask('PUT', box + '/save', lock(key, b'save', b), on['owner'], old); self.sent = mark; return True
+    def loop(self):
+        while True:
+            try: self.step()
+            except Exception: pass                    # no connection, a save that is being written: again with the next look
+            time.sleep(EVERY)
+
+
 class Share:
     """Looks in the mailbox every few seconds, in a thread of its own. The window only reads what is here."""
     def __init__(self, folder, saves, newest_of, now=None):

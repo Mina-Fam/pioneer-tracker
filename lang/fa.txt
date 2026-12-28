@@ -975,3 +975,5 @@ Multiplayer = چندنفره
 Share my factory plan = نقشهٔ کارخانه‌ام را به اشتراک بگذار
 The factory plan of your friend = نقشهٔ کارخانهٔ دوستت
 Add it to my plan = به نقشهٔ من اضافه کن
+Keep the tracker open while you play = هنگام بازی ردیاب را باز نگه دار
+Your friend gets no new saves without it = بدون آن ذخیره‌های تازه به دوستت نمی‌رسد

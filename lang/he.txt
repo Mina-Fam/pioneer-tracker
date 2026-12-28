@@ -975,3 +975,5 @@ Multiplayer = מרובה משתתפים
 Share my factory plan = שתף את תוכנית המפעל שלי
 The factory plan of your friend = תוכנית המפעל של החבר שלך
 Add it to my plan = הוסף אותה לתוכנית שלי
+Keep the tracker open while you play = השאר את המעקב פתוח בזמן המשחק
+Your friend gets no new saves without it = בלעדיו החבר שלך לא מקבל שמירות חדשות

@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, gamemap, land, lang, lines, live, plot, real, route, share, subprocess, update as renew
 
-VERSION = '0.1.42'
+VERSION = '0.1.43'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -557,11 +557,11 @@ def _world():
     return name.group(1).decode('utf-8', 'replace').strip() or None if when >= started - 5 and name else None
 
 
-def is_open():
-    """True while a tracker runs."""
+def is_open(what='PioneerTracker'):
+    """True while a tracker runs. what: or the helper that goes on sharing without it."""
     import ctypes
     k = ctypes.WinDLL('kernel32'); k.OpenMutexW.restype = ctypes.c_void_p; k.CloseHandle.argtypes = [ctypes.c_void_p]
-    h = k.OpenMutexW(0x100000, False, 'PioneerTracker' + os.environ.get('TRACKER_TEST', ''))
+    h = k.OpenMutexW(0x100000, False, what + os.environ.get('TRACKER_TEST', ''))
     if h: k.CloseHandle(h)
     return bool(h)
 
@@ -582,6 +582,9 @@ def watch(command):
     k, u = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.WinDLL('user32')
     k.CreateMutexW(None, False, 'PioneerTrackerWatcher' + os.environ.get('TRACKER_TEST', ''))
     if ctypes.get_last_error() == 183: return
+    def shared():
+        with open(CFG, encoding='utf-8') as f: return json.load(f).get('share')
+    keep = share.Keep(shared, lambda w: newest(w), is_open); threading.Thread(target=keep.loop, daemon=True).start(); k.CreateMutexW(None, False, 'PioneerTrackerKeep' + os.environ.get('TRACKER_TEST', ''))
     before, now, seen, gone, began, look, m = None, None, False, 0, time.time(), 0, wintypes.MSG(); stamp, key, auto, has = 0, ('F8', 'F8'), None, None
     while True:
         while u.PeekMessageW(ctypes.byref(m), None, 0, 0, 1):
@@ -601,7 +604,10 @@ def watch(command):
             if game_started(): seen, gone = True, 0
             elif seen or time.time() - began > 180:
                 gone += 1
-                if gone >= 2: return
+                if gone >= 2:
+                    try: keep.step()              # the last save of the evening
+                    except Exception: pass
+                    return
         try: fresh = os.path.getmtime(CFG)
         except OSError: fresh = 0
         if fresh != stamp:                        # another key can be chosen under Customize
@@ -2924,6 +2930,7 @@ def gui():
             tell(row(3), 'It goes over the internet, locked with your code. Give the code only to friends: it shows them this world.', DIM); return
         if on['host']: f = row(4); tell(f, 'Your code:'); tell(f, on['code'], OR, True); copy = time.time() - st8['copied'] < 2 and st8['which'] == 'share'; small(f, 'Copied!' if copy else 'Copy', lambda: copy_text(on['code'], 'share'), copy and 'main', side='right', padx=(4, 0))
         if not together.why: tell(row(3), 'Connected' if together.friends else 'Waiting for your friend...', OK if together.friends else DIM)
+        if on['host'] and not is_open('PioneerTrackerKeep'): tell(row(3), 'Keep the tracker open while you play. Your friend gets no new saves without it.', DIM)
         small(row(4), 'Stop sharing', lambda: (together.stop(), changed()))
 
     def join_copied():                            # the window never takes the keyboard, so the code comes from what was copied

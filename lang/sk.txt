@@ -975,3 +975,5 @@ Multiplayer = Viac hráčov
 Share my factory plan = Zdieľať môj plán továrne
 The factory plan of your friend = Plán továrne tvojho kamaráta
 Add it to my plan = Pridať do môjho plánu
+Keep the tracker open while you play = Nechaj tracker otvorený, keď hráš
+Your friend gets no new saves without it = Bez neho kamarát nedostane nové uloženia

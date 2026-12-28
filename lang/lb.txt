@@ -975,3 +975,5 @@ Multiplayer = Multiplayer
 Share my factory plan = Mäi Fabrécksplang deelen
 The factory plan of your friend = De Fabrécksplang vun dengem Frënd
 Add it to my plan = Bei mäi Plang derbäisetzen
+Keep the tracker open while you play = Looss den Tracker op, wärend s du spills
+Your friend gets no new saves without it = Ouni hie kritt däi Frënd keng nei Späicherstänn

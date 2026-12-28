@@ -975,3 +975,5 @@ Multiplayer = Multijugador
 Share my factory plan = Compartir mi plan de fábrica
 The factory plan of your friend = El plan de fábrica de tu amigo
 Add it to my plan = Añadirlo a mi plan
+Keep the tracker open while you play = Deja el tracker abierto mientras juegas
+Your friend gets no new saves without it = Sin él, tu amigo no recibe partidas nuevas

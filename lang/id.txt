@@ -975,3 +975,5 @@ Multiplayer = Multipemain
 Share my factory plan = Bagikan rencana pabrikku
 The factory plan of your friend = Rencana pabrik temanmu
 Add it to my plan = Tambahkan ke rencanaku
+Keep the tracker open while you play = Biarkan pelacak terbuka saat bermain
+Your friend gets no new saves without it = Tanpanya temanmu tidak mendapat simpanan baru

@@ -975,3 +975,5 @@ Multiplayer = Πολλοί παίκτες
 Share my factory plan = Μοιράσου το σχέδιο του εργοστασίου μου
 The factory plan of your friend = Το σχέδιο εργοστασίου του φίλου σου
 Add it to my plan = Πρόσθεσέ το στο σχέδιό μου
+Keep the tracker open while you play = Κράτα το tracker ανοιχτό όσο παίζεις
+Your friend gets no new saves without it = Χωρίς αυτό ο φίλος σου δεν παίρνει νέες αποθηκεύσεις

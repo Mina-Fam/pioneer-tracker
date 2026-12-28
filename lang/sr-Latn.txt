@@ -975,3 +975,5 @@ Multiplayer = Više igrača
 Share my factory plan = Podeli moj plan fabrike
 The factory plan of your friend = Plan fabrike tvog prijatelja
 Add it to my plan = Dodaj ga u moj plan
+Keep the tracker open while you play = Drži treker otvoren dok igraš
+Your friend gets no new saves without it = Bez njega tvoj prijatelj ne dobija nova čuvanja

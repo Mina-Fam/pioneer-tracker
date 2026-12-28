@@ -975,3 +975,5 @@ Multiplayer = Çok oyunculu
 Share my factory plan = Fabrika planımı paylaş
 The factory plan of your friend = Arkadaşının fabrika planı
 Add it to my plan = Planıma ekle
+Keep the tracker open while you play = Oynarken takipçiyi açık tut
+Your friend gets no new saves without it = O olmadan arkadaşın yeni kayıtları alamaz

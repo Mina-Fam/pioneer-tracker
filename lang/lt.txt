@@ -975,3 +975,5 @@ Multiplayer = Keli žaidėjai
 Share my factory plan = Dalintis mano gamyklos planu
 The factory plan of your friend = Tavo draugo gamyklos planas
 Add it to my plan = Pridėti prie mano plano
+Keep the tracker open while you play = Laikyk sekiklį atidarytą, kol žaidi
+Your friend gets no new saves without it = Be jo tavo draugas negauna naujų išsaugojimų

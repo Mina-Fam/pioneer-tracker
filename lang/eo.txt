@@ -975,3 +975,5 @@ Multiplayer = Plurludanta
 Share my factory plan = Kunhavigi mian fabrikan planon
 The factory plan of your friend = La fabrika plano de via amiko
 Add it to my plan = Aldoni ĝin al mia plano
+Keep the tracker open while you play = Lasu la spurilon malfermita dum vi ludas
+Your friend gets no new saves without it = Sen ĝi via amiko ne ricevas novajn konservojn

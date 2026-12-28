@@ -975,3 +975,5 @@ Multiplayer = ผู้เล่นหลายคน
 Share my factory plan = แชร์แผนโรงงานของฉัน
 The factory plan of your friend = แผนโรงงานของเพื่อน
 Add it to my plan = เพิ่มลงในแผนของฉัน
+Keep the tracker open while you play = เปิดตัวติดตามไว้ขณะเล่น
+Your friend gets no new saves without it = หากปิดไว้ เพื่อนของคุณจะไม่ได้รับเซฟใหม่

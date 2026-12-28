@@ -975,3 +975,5 @@ Multiplayer = मल्टीप्लेयर
 Share my factory plan = मेरी फ़ैक्टरी योजना साझा करें
 The factory plan of your friend = आपके दोस्त की फ़ैक्टरी योजना
 Add it to my plan = इसे मेरी योजना में जोड़ें
+Keep the tracker open while you play = खेलते समय ट्रैकर खुला रखें
+Your friend gets no new saves without it = इसके बिना आपके दोस्त को नए सेव नहीं मिलते

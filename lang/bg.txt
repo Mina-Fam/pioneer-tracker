@@ -975,3 +975,5 @@ Multiplayer = Мултиплейър
 Share my factory plan = Сподели моя план за фабрика
 The factory plan of your friend = Планът за фабрика на приятеля ти
 Add it to my plan = Добави го към моя план
+Keep the tracker open while you play = Дръж тракера отворен, докато играеш
+Your friend gets no new saves without it = Без него приятелят ти не получава нови записи

@@ -975,3 +975,5 @@ Multiplayer = Multiplayer
 Share my factory plan = Del min fabriksplan
 The factory plan of your friend = Din vens fabriksplan
 Add it to my plan = Føj den til min plan
+Keep the tracker open while you play = Hold trackeren åben, mens du spiller
+Your friend gets no new saves without it = Uden den får din ven ingen nye gemte spil

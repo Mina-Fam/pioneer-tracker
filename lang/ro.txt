@@ -975,3 +975,5 @@ Multiplayer = Multiplayer
 Share my factory plan = Partajează planul fabricii mele
 The factory plan of your friend = Planul fabricii prietenului tău
 Add it to my plan = Adaugă-l la planul meu
+Keep the tracker open while you play = Lasă trackerul deschis cât timp joci
+Your friend gets no new saves without it = Fără el, prietenul tău nu primește salvări noi

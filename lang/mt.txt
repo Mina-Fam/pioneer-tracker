@@ -975,3 +975,5 @@ Multiplayer = Diversi plejers
 Share my factory plan = Aqsam il-pjan tal-fabbrika tiegħi
 The factory plan of your friend = Il-pjan tal-fabbrika tal-ħabib tiegħek
 Add it to my plan = Żidu mal-pjan tiegħi
+Keep the tracker open while you play = Ħalli t-tracker miftuħ waqt li tilgħab
+Your friend gets no new saves without it = Mingħajru ħabibek ma jirċevix saves ġodda

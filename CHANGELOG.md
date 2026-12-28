@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.43
+
+- MULTIPLAYER: a world you share goes on being shared while you play, also when you close the window. This needs the tracker to start together with the game (see the README). Without that, the page tells you to keep the window open.
+
 ## 0.1.42
 
 - New page **MULTIPLAYER** with everything for playing together: the code, who is connected, the route of your friend and your bags together. Play together was under ROUTES before.

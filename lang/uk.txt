@@ -975,3 +975,5 @@ Multiplayer = Мережева гра
 Share my factory plan = Поділитися моїм планом заводу
 The factory plan of your friend = План заводу твого друга
 Add it to my plan = Додати до мого плану
+Keep the tracker open while you play = Тримай трекер відкритим, поки граєш
+Your friend gets no new saves without it = Без нього друг не отримує нових збережень

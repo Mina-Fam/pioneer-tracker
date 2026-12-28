@@ -975,3 +975,5 @@ Multiplayer = Lies gwarier
 Share my factory plan = Kevrenna ow thowl gweythva
 The factory plan of your friend = Towl gweythva dha goweth
 Add it to my plan = Y geworra dhe'm towl
+Keep the tracker open while you play = Gwith an tracker ygor ha ty ow kwari
+Your friend gets no new saves without it = Hebdho ny gyv dha goweth gwithansow nowydh

@@ -975,3 +975,5 @@ Multiplayer = Multispeler
 Share my factory plan = Deel my fabrieksplan
 The factory plan of your friend = Die fabrieksplan van jou vriend
 Add it to my plan = Voeg dit by my plan
+Keep the tracker open while you play = Hou die spoorder oop terwyl jy speel
+Your friend gets no new saves without it = Jou vriend kry nie nuwe stoorplekke daarsonder nie

@@ -131,6 +131,23 @@ class Bags(unittest.TestCase):
         self.assertEqual(T.bags(a, [b], True), (30, [('Rotor', 5), ('Wire', 9), ('Rotor', 2)])); self.assertEqual(T.bags(a, [b], None), a); self.assertIsNone(T.bags(None, [b], True)); self.assertEqual(T.bags(a, [], True), a)
 
 
+class Keeping(unittest.TestCase):
+    def test_only_with_the_window_closed(self):
+        import tempfile
+        S, sent, window = T.share, [], [False]; old = S.ask; S.ask = lambda *a: sent.append(a)
+        on = {'code': S.new_code(), 'world': 'A', 'host': True, 'me': 'a' * 12, 'owner': 'b' * 32}
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                f = os.path.join(d, 'a.sav'); open(f, 'wb').write(b'one'); os.utime(f, (1e9, 1e9)); now = [on]
+                k = S.Keep(lambda: now[0], lambda w: f if w == 'A' else None, lambda: window[0])
+                self.assertTrue(k.step()); self.assertFalse(k.step()); self.assertEqual(S.unlock(S.keys(on['code'])[1], b'save', sent[0][2]), b'one'); self.assertEqual(sent[0][3], on['owner'])
+                os.utime(f, (1e9 + 9, 1e9 + 9)); window[0] = True; self.assertFalse(k.step()); window[0] = False; self.assertTrue(k.step())
+                os.utime(f, (1e9 + 20, 1e9 + 20))
+                for x in (None, {}, {**on, 'host': False}, {**on, 'world': 'B'}): now[0] = x; self.assertFalse(k.step(), x)
+                self.assertEqual(len(sent), 2)
+        finally: S.ask = old
+
+
 class Updates(unittest.TestCase):
     def rel(self, v, **k): return {'tag_name': v, 'assets': [{'name': 'PioneerTracker.zip', 'size': 9, 'digest': 'sha256:' + 'a' * 64, 'browser_download_url': T.renew.FROM + v + '/PioneerTracker.zip', **k}]}
 

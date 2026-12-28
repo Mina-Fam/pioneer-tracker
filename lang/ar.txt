@@ -975,3 +975,5 @@ Multiplayer = متعدد اللاعبين
 Share my factory plan = شارك خطة مصنعي
 The factory plan of your friend = خطة مصنع صديقك
 Add it to my plan = أضفها إلى خطتي
+Keep the tracker open while you play = أبقِ المتتبع مفتوحًا أثناء اللعب
+Your friend gets no new saves without it = بدونه لا تصل إلى صديقك حفظات جديدة

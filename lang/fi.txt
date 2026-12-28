@@ -975,3 +975,5 @@ Multiplayer = Moninpeli
 Share my factory plan = Jaa tehdassuunnitelmani
 The factory plan of your friend = Kaverisi tehdassuunnitelma
 Add it to my plan = Lisää se suunnitelmaani
+Keep the tracker open while you play = Pidä seurain auki, kun pelaat
+Your friend gets no new saves without it = Ilman sitä ystäväsi ei saa uusia tallennuksia

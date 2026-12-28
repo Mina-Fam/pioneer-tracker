@@ -975,3 +975,5 @@ Multiplayer = Tryb wieloosobowy
 Share my factory plan = Udostępnij mój plan fabryki
 The factory plan of your friend = Plan fabryki twojego znajomego
 Add it to my plan = Dodaj do mojego planu
+Keep the tracker open while you play = Zostaw tracker otwarty podczas gry
+Your friend gets no new saves without it = Bez niego znajomy nie dostaje nowych zapisów

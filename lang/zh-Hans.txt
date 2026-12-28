@@ -975,3 +975,5 @@ Multiplayer = 多人游戏
 Share my factory plan = 分享我的工厂计划
 The factory plan of your friend = 你朋友的工厂计划
 Add it to my plan = 添加到我的计划
+Keep the tracker open while you play = 玩游戏时请保持追踪器打开
+Your friend gets no new saves without it = 否则你的朋友收不到新的存档

@@ -975,3 +975,5 @@ Multiplayer = Többjátékos
 Share my factory plan = Gyártervem megosztása
 The factory plan of your friend = A barátod gyárterve
 Add it to my plan = Hozzáadás a tervemhez
+Keep the tracker open while you play = Hagyd nyitva a követőt játék közben
+Your friend gets no new saves without it = Nélküle a barátod nem kap új mentéseket

@@ -975,3 +975,5 @@ Multiplayer = Mitmikmäng
 Share my factory plan = Jaga minu tehase plaani
 The factory plan of your friend = Sinu sõbra tehase plaan
 Add it to my plan = Lisa see minu plaani
+Keep the tracker open while you play = Hoia jälgija mängimise ajal lahti
+Your friend gets no new saves without it = Ilma selleta ei saa su sõber uusi salvestusi

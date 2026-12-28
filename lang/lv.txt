@@ -975,3 +975,5 @@ Multiplayer = Vairāki spēlētāji
 Share my factory plan = Kopīgot manu rūpnīcas plānu
 The factory plan of your friend = Tava drauga rūpnīcas plāns
 Add it to my plan = Pievienot manam plānam
+Keep the tracker open while you play = Turi izsekotāju atvērtu, kamēr spēlē
+Your friend gets no new saves without it = Bez tā tavs draugs nesaņem jaunus saglabājumus

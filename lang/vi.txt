@@ -975,3 +975,5 @@ Multiplayer = Nhiều người chơi
 Share my factory plan = Chia sẻ kế hoạch nhà máy của tôi
 The factory plan of your friend = Kế hoạch nhà máy của bạn bè
 Add it to my plan = Thêm vào kế hoạch của tôi
+Keep the tracker open while you play = Giữ trình theo dõi mở khi bạn chơi
+Your friend gets no new saves without it = Nếu không, bạn của bạn sẽ không nhận được bản lưu mới

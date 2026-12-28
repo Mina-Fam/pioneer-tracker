@@ -975,3 +975,5 @@ Multiplayer = 멀티플레이
 Share my factory plan = 내 공장 계획 공유
 The factory plan of your friend = 친구의 공장 계획
 Add it to my plan = 내 계획에 추가
+Keep the tracker open while you play = 플레이하는 동안 트래커를 열어 두세요
+Your friend gets no new saves without it = 닫혀 있으면 친구가 새 저장을 받지 못합니다
