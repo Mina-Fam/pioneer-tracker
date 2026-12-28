@@ -971,3 +971,7 @@ It starts the next time you open the tracker = 次にツールを開いたとき
 New versions come from GitHub = 新しいバージョンは GitHub から届きます
 The new version could not be put in this folder, download it from the page = 新しいバージョンをこのフォルダーに入れられませんでした、ページからダウンロードしてください
 Our bags together = みんなのバッグを合わせる
+Multiplayer = マルチプレイ
+Share my factory plan = 自分の工場計画を共有
+The factory plan of your friend = フレンドの工場計画
+Add it to my plan = 自分の計画に追加

@@ -971,3 +971,7 @@ It starts the next time you open the tracker = S'inicia la propera vegada que ob
 New versions come from GitHub = Les versions noves venen de GitHub
 The new version could not be put in this folder, download it from the page = La versió nova no s'ha pogut posar en aquesta carpeta, baixa-la de la pàgina
 Our bags together = Les nostres motxilles juntes
+Multiplayer = Multijugador
+Share my factory plan = Comparteix el meu pla de fàbrica
+The factory plan of your friend = El pla de fàbrica del teu amic
+Add it to my plan = Afegeix-lo al meu pla

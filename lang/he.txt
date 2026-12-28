@@ -971,3 +971,7 @@ It starts the next time you open the tracker = היא תתחיל בפעם הבא
 New versions come from GitHub = גרסאות חדשות מגיעות מ-GitHub
 The new version could not be put in this folder, download it from the page = לא היה אפשר לשים את הגרסה החדשה בתיקייה הזאת, הורד אותה מהדף
 Our bags together = התיקים שלנו יחד
+Multiplayer = מרובה משתתפים
+Share my factory plan = שתף את תוכנית המפעל שלי
+The factory plan of your friend = תוכנית המפעל של החבר שלך
+Add it to my plan = הוסף אותה לתוכנית שלי

@@ -971,3 +971,7 @@ It starts the next time you open the tracker = يبدأ في المرة القا
 New versions come from GitHub = الإصدارات الجديدة تأتي من GitHub
 The new version could not be put in this folder, download it from the page = تعذر وضع الإصدار الجديد في هذا المجلد، نزّله من الصفحة
 Our bags together = حقائبنا معًا
+Multiplayer = متعدد اللاعبين
+Share my factory plan = شارك خطة مصنعي
+The factory plan of your friend = خطة مصنع صديقك
+Add it to my plan = أضفها إلى خطتي

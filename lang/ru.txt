@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Она запустится, ко
 New versions come from GitHub = Новые версии приходят с GitHub
 The new version could not be put in this folder, download it from the page = Новую версию не удалось положить в эту папку, скачай её со страницы
 Our bags together = Наши сумки вместе
+Multiplayer = Сетевая игра
+Share my factory plan = Поделиться моим планом завода
+The factory plan of your friend = План завода твоего друга
+Add it to my plan = Добавить в мой план

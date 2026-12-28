@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Se käynnistyy, kun seuraavan ker
 New versions come from GitHub = Uudet versiot tulevat GitHubista
 The new version could not be put in this folder, download it from the page = Uutta versiota ei voitu laittaa tähän kansioon, lataa se sivulta
 Our bags together = Reppumme yhdessä
+Multiplayer = Moninpeli
+Share my factory plan = Jaa tehdassuunnitelmani
+The factory plan of your friend = Kaverisi tehdassuunnitelma
+Add it to my plan = Lisää se suunnitelmaani

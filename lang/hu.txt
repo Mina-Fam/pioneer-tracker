@@ -971,3 +971,7 @@ It starts the next time you open the tracker = A program következő megnyitása
 New versions come from GitHub = Az új verziók a GitHubról jönnek
 The new version could not be put in this folder, download it from the page = Az új verziót nem lehetett ebbe a mappába tenni, töltsd le az oldalról
 Our bags together = A táskáink együtt
+Multiplayer = Többjátékos
+Share my factory plan = Gyártervem megosztása
+The factory plan of your friend = A barátod gyárterve
+Add it to my plan = Hozzáadás a tervemhez

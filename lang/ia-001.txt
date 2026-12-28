@@ -971,3 +971,7 @@ It starts the next time you open the tracker = It starts the next time you open 
 New versions come from GitHub = Newer builds come from GitHub
 The new version could not be put in this folder, download it from the page = The newer build would not go in this folder, take it from the page
 Our bags together = Our bags as one
+Multiplayer = Playing with others
+Share my factory plan = Show my workshop layout
+The factory plan of your friend = The workshop layout of your friend
+Add it to my plan = Put it with mine

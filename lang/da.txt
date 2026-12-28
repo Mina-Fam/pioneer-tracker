@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Den starter næste gang, du åbne
 New versions come from GitHub = Nye versioner kommer fra GitHub
 The new version could not be put in this folder, download it from the page = Den nye version kunne ikke lægges i denne mappe, hent den fra siden
 Our bags together = Vores tasker tilsammen
+Multiplayer = Multiplayer
+Share my factory plan = Del min fabriksplan
+The factory plan of your friend = Din vens fabriksplan
+Add it to my plan = Føj den til min plan

@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Spustí sa, keď nabudúce otvor�
 New versions come from GitHub = Nové verzie prichádzajú z GitHubu
 The new version could not be put in this folder, download it from the page = Novú verziu sa nepodarilo dať do tohto priečinka, stiahni ju zo stránky
 Our bags together = Naše batohy spolu
+Multiplayer = Viac hráčov
+Share my factory plan = Zdieľať môj plán továrne
+The factory plan of your friend = Plán továrne tvojho kamaráta
+Add it to my plan = Pridať do môjho plánu

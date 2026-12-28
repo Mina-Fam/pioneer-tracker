@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Si start, wann s du den Tracker d
 New versions come from GitHub = Nei Versioune komme vu GitHub
 The new version could not be put in this folder, download it from the page = Déi nei Versioun konnt net an dësen Dossier geluecht ginn, lued se vun der Säit erof
 Our bags together = Eis Täschen zesummen
+Multiplayer = Multiplayer
+Share my factory plan = Mäi Fabrécksplang deelen
+The factory plan of your friend = De Fabrécksplang vun dengem Frënd
+Add it to my plan = Bei mäi Plang derbäisetzen

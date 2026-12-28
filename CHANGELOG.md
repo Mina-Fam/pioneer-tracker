@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.42
+
+- New page **MULTIPLAYER** with everything for playing together: the code, who is connected, the route of your friend and your bags together. Play together was under ROUTES before.
+- MULTIPLAYER: **Share my factory plan** shows your friend which parts you plan and how many a minute. They can add it to their own plan with one click.
+- A save that cannot be read, from a very old version of the game for example, no longer keeps the window on "Reading save..." forever. It goes on with the save before that one, and without any it shows where to put the code of a friend.
+
 ## 0.1.41
 
 - ROUTES: the note about the wreckage at crash sites is gone again, it was too much.

@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Tā sāksies, kad nākamreiz atv�
 New versions come from GitHub = Jaunās versijas nāk no GitHub
 The new version could not be put in this folder, download it from the page = Jauno versiju nevarēja ielikt šajā mapē, lejupielādē to no lapas
 Our bags together = Mūsu somas kopā
+Multiplayer = Vairāki spēlētāji
+Share my factory plan = Kopīgot manu rūpnīcas plānu
+The factory plan of your friend = Tava drauga rūpnīcas plāns
+Add it to my plan = Pievienot manam plānam

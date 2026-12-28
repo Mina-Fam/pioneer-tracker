@@ -971,3 +971,7 @@ It starts the next time you open the tracker = จะเริ่มใช้เ
 New versions come from GitHub = เวอร์ชันใหม่มาจาก GitHub
 The new version could not be put in this folder, download it from the page = ใส่เวอร์ชันใหม่ในโฟลเดอร์นี้ไม่ได้ ให้ดาวน์โหลดจากหน้าเว็บ
 Our bags together = รวมกระเป๋าของเรา
+Multiplayer = ผู้เล่นหลายคน
+Share my factory plan = แชร์แผนโรงงานของฉัน
+The factory plan of your friend = แผนโรงงานของเพื่อน
+Add it to my plan = เพิ่มลงในแผนของฉัน

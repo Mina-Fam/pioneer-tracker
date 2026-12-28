@@ -971,3 +971,7 @@ It starts the next time you open the tracker = 下次打开工具时启用
 New versions come from GitHub = 新版本来自 GitHub
 The new version could not be put in this folder, download it from the page = 新版本无法放进这个文件夹，请从页面下载
 Our bags together = 我们的背包合在一起
+Multiplayer = 多人游戏
+Share my factory plan = 分享我的工厂计划
+The factory plan of your friend = 你朋友的工厂计划
+Add it to my plan = 添加到我的计划

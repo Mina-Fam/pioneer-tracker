@@ -971,3 +971,7 @@ It starts the next time you open the tracker = यह अगली बार ट
 New versions come from GitHub = नए संस्करण GitHub से आते हैं
 The new version could not be put in this folder, download it from the page = नया संस्करण इस फ़ोल्डर में नहीं रखा जा सका, इसे पेज से डाउनलोड करें
 Our bags together = हमारे बैग साथ में
+Multiplayer = मल्टीप्लेयर
+Share my factory plan = मेरी फ़ैक्टरी योजना साझा करें
+The factory plan of your friend = आपके दोस्त की फ़ैक्टरी योजना
+Add it to my plan = इसे मेरी योजना में जोड़ें

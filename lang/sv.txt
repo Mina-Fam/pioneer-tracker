@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Den startar nästa gång du öppn
 New versions come from GitHub = Nya versioner kommer från GitHub
 The new version could not be put in this folder, download it from the page = Den nya versionen kunde inte läggas i den här mappen, ladda ner den från sidan
 Our bags together = Våra väskor tillsammans
+Multiplayer = Flerspelare
+Share my factory plan = Dela min fabriksplan
+The factory plan of your friend = Din väns fabriksplan
+Add it to my plan = Lägg till i min plan

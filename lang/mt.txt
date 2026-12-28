@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Tibda d-darba li jmiss li tiftaħ
 New versions come from GitHub = Il-verżjonijiet ġodda jiġu minn GitHub
 The new version could not be put in this folder, download it from the page = Il-verżjoni l-ġdida ma setgħetx titpoġġa f'dan il-folder, niżżilha mill-paġna
 Our bags together = Il-basktijiet tagħna flimkien
+Multiplayer = Diversi plejers
+Share my factory plan = Aqsam il-pjan tal-fabbrika tiegħi
+The factory plan of your friend = Il-pjan tal-fabbrika tal-ħabib tiegħek
+Add it to my plan = Żidu mal-pjan tiegħi

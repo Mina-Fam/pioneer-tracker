@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Ela começa na próxima vez que v
 New versions come from GitHub = As novas versões vêm do GitHub
 The new version could not be put in this folder, download it from the page = Não foi possível colocar a nova versão nesta pasta, baixe-a da página
 Our bags together = Nossas mochilas juntas
+Multiplayer = Multijogador
+Share my factory plan = Compartilhar meu plano de fábrica
+The factory plan of your friend = O plano de fábrica do seu amigo
+Add it to my plan = Adicionar ao meu plano

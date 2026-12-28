@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Hij start de volgende keer dat je
 New versions come from GitHub = Nieuwe versies komen van GitHub
 The new version could not be put in this folder, download it from the page = De nieuwe versie kon niet in deze map worden gezet, download hem van de pagina
 Our bags together = Onze tassen samen
+Multiplayer = Multiplayer
+Share my factory plan = Mijn fabrieksplan delen
+The factory plan of your friend = Het fabrieksplan van je vriend
+Add it to my plan = Aan mijn plan toevoegen

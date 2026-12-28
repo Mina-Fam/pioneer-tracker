@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Pornește data viitoare când des
 New versions come from GitHub = Versiunile noi vin de pe GitHub
 The new version could not be put in this folder, download it from the page = Versiunea nouă nu a putut fi pusă în acest dosar, descarc-o de pe pagină
 Our bags together = Rucsacurile noastre împreună
+Multiplayer = Multiplayer
+Share my factory plan = Partajează planul fabricii mele
+The factory plan of your friend = Planul fabricii prietenului tău
+Add it to my plan = Adaugă-l la planul meu

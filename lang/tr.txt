@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Programı bir sonraki açışınd
 New versions come from GitHub = Yeni sürümler GitHub'dan gelir
 The new version could not be put in this folder, download it from the page = Yeni sürüm bu klasöre konulamadı, sayfadan indir
 Our bags together = Çantalarımız birlikte
+Multiplayer = Çok oyunculu
+Share my factory plan = Fabrika planımı paylaş
+The factory plan of your friend = Arkadaşının fabrika planı
+Add it to my plan = Planıma ekle

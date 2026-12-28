@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Dimulai saat kamu membuka tracker
 New versions come from GitHub = Versi baru datang dari GitHub
 The new version could not be put in this folder, download it from the page = Versi baru tidak bisa ditaruh di folder ini, unduh dari halamannya
 Our bags together = Tas kita digabung
+Multiplayer = Multipemain
+Share my factory plan = Bagikan rencana pabrikku
+The factory plan of your friend = Rencana pabrik temanmu
+Add it to my plan = Tambahkan ke rencanaku

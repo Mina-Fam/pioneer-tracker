@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, gamemap, land, lang, lines, live, plot, real, route, share, subprocess, update as renew
 
-VERSION = '0.1.41'
+VERSION = '0.1.42'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -45,12 +45,15 @@ def session(path):
     except (OSError, struct.error): return None
 
 
+BAD = set()                                   # saves that cannot be read, (path, time): from a very old version of the game, or damaged
+
+
 def newest(world=None, friend=None):
     """The newest save of the world that is being played, or the newest of all when no world is open. world: of that one.
     friend: the world a friend shares with you. It is shown unless you play a world of your own."""
     files = []
     for f in glob.glob(SAVES, recursive=True):
-        try: files.append((os.path.getmtime(f), f))
+        try: t = os.path.getmtime(f); (f, t) in BAD or files.append((t, f))
         except OSError: pass
     files.sort(reverse=True); now = world or _log['world']
     if friend and (not now or session(friend) == now or not any(session(f) == now for _, f in files)): return friend
@@ -1231,7 +1234,7 @@ def gui():
     HOT, INK = '#e8622c', '#08080c'   # orange-red = warning, RED = out of fuel or power off
     TALL = 330                                    # tallest the list gets before it scrolls
     WIDE, SMALL = 390, 310                        # full width, mini strip width
-    costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Waiting', 'Ranking']; tabs['ROUTE'] = ['Pick', 'Stops', 'Spots']; tabs['WATT'] = ['Power']; tabs['PLAN'] = ['Factory']; tabs['MINE'] = ['Machines']; tabs['GENS'] = ['Generators']; tabs['LIST'] = ['List']; tabs['HELP'] = ['Welcome']; tabs['SINK'] = ['Sink', 'Board', 'Shop']; tabs['FLOW'] = ['Flow']; tabs['SITES'] = ['Sites']; tabs['PLOT'] = ['Plot']; tabs['LOOK'] = ['Look']; tabs['MAP'] = ['Map']; rater = drives.Rater(load_drives())
+    costs = load_costs(); tabs = page_list(costs); tabs['DRIVES'] = ['Waiting', 'Ranking']; tabs['ROUTE'] = ['Pick', 'Stops', 'Spots']; tabs['WATT'] = ['Power']; tabs['PLAN'] = ['Factory']; tabs['MINE'] = ['Machines']; tabs['GENS'] = ['Generators']; tabs['LIST'] = ['List']; tabs['HELP'] = ['Welcome']; tabs['SINK'] = ['Sink', 'Board', 'Shop']; tabs['FLOW'] = ['Flow']; tabs['SITES'] = ['Sites']; tabs['PLOT'] = ['Plot']; tabs['LOOK'] = ['Look']; tabs['MAP'] = ['Map']; tabs['FRIENDS'] = ['Friends']; rater = drives.Rater(load_drives())
     new_here = not os.path.exists(CFG); cfg = settings(CFG); cfg['keys'] = good_keys(cfg.get('keys')); MOTORS.update(cfg.get('motors', {}))
     todo = cfg.get('todo') or {}                   # the BUILD LIST: {recipe of the build gun: how many}
     adds, quiet = cfg.get('adds') or {}, bool(cfg.get('quiet'))      # what to add to the power plan; no power pop-ups and sounds
@@ -1789,7 +1792,7 @@ def gui():
         if look['own']: small(row(4), 'Back to the theme colours', lambda: relook(own={}))
         title('PANEL WHEN SEE-THROUGH IS ON'); pick(PANEL, 4, lambda k: k == look['panel'], lambda k: relook(panel=k))
         title('TEXT SIZE'); pick(SIZES, 4, lambda k: k == look['size'], lambda k: relook(size=k))
-        names = {'Power bar': 'POWER', 'TIERS': 'TIERS', 'MAM': 'MAM', 'DRIVES': 'DRIVES', 'ROUTES': 'ROUTE', 'POWER': 'WATT', 'FACTORY': 'PLAN', 'COUPONS': 'SINK', 'MAP': 'MAP', 'FLOW': 'FLOW', 'LAYOUT': 'PLOT', 'MY FACTORIES': 'SITES', 'Bottom line': 'HINT'}
+        names = {'Power bar': 'POWER', 'TIERS': 'TIERS', 'MAM': 'MAM', 'DRIVES': 'DRIVES', 'ROUTES': 'ROUTE', 'POWER': 'WATT', 'FACTORY': 'PLAN', 'COUPONS': 'SINK', 'MAP': 'MAP', 'FLOW': 'FLOW', 'LAYOUT': 'PLOT', 'MY FACTORIES': 'SITES', 'MULTIPLAYER': 'FRIENDS', 'Bottom line': 'HINT'}
         title('THE MAP'); pick(('Realistic', 'As in the game'), 2, lambda k: chart['plain'] == (k != 'Realistic'), lambda k: (chart.update(plain=k != 'Realistic'), remember(), changed()))
         title('WHAT TO SHOW'); pick(names, 3, lambda k: names[k] not in look['hide'], lambda k: relook(hide=[x for x in look['hide'] if x != names[k]] + ([] if names[k] in look['hide'] else [names[k]])))
         title('KEYS')
@@ -2023,7 +2026,8 @@ def gui():
 
     def work(p, key):
         try: st8['new'] = (key, *read(p))
-        except Exception: pass                    # half-written save: tried again on the next tick
+        except Exception:                         # half-written save: tried again on the next tick
+            if time.time() - key[1] > 60: BAD.add(key[:2]); log_error(*sys.exc_info())      # not half-written: go on with the one before it, or say that there is none
         st8['busy'] = False
 
     PLAIN = {tk.Label: {'padx': 1, 'wraplength': 0, 'width': 0, 'anchor': 'center', 'justify': 'center', 'cursor': ''}, tk.Button: {'anchor': 'center', 'justify': 'center', 'wraplength': 0, 'padx': 1, 'pady': 1, 'relief': 'flat', 'bd': 0, 'cursor': 'hand2'}, tk.Frame: {}}
@@ -2092,20 +2096,20 @@ def gui():
         if ready: put(make(tk.Label, nav, text=f'You already have {ready:,} Solid Biofuel. Put it in your empty generators.', glue=1, fg=OK, font=('Segoe UI Semibold', 9), justify='left', anchor='w', wraplength=WIDE - 24), 'pack', fill='x', pady=(0, 5))
         made, used = biofuel(c, costs, rater.d) if c.dry and bar_on and ready < 200 * empty else (0, [])      # a burner holds 200
         if made: put(make(tk.Label, nav, text=f'You can make {made:,} Solid Biofuel from what you have: ' + ', '.join(f'{n:,} {costs["names"].get(i, i)}' for n, i in used) + '.', glue=1, fg=OR, font=('Segoe UI Semibold', 9), justify='left', anchor='w', wraplength=WIDE - 24), 'pack', fill='x', pady=(0, 5))
-        n_top = [x for x in ('MAP', 'PLAN', 'FLOW', 'PLOT', 'SITES', 'WATT', 'ROUTE', 'DRIVES', 'SINK') if x not in look['hide']]; top = put(make(tk.Frame, nav), 'pack', fill='x'); columns(top, 1)
+        n_top = [x for x in ('MAP', 'PLAN', 'FLOW', 'PLOT', 'SITES', 'WATT', 'ROUTE', 'FRIENDS', 'DRIVES', 'SINK') if x not in look['hide']]; top = put(make(tk.Frame, nav), 'pack', fill='x'); columns(top, 1)
         def button(where, text, on, cmd, row, col, big, done=False):
             bg, fg = (SEL, OR) if on else (BTN, OK if done else DIM)
             put(make(tk.Button, where, do=cmd, text=text, bg=bg, fg=fg, font=('Segoe UI', 11 if big else 10, 'bold'), pady=4 if big else 2), 'grid', row=row, column=col, sticky='we', padx=1, pady=1)
         building = st8['tab'] in ('PHASES', 'TIERS', 'MAM', 'MINE', 'GENS', 'LIST')
         if building: cfg['build'] = st8['tab']
         def menu_(): st8['menu'] = not st8['menu']; changed()
-        name = {'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'DRIVES': 'DRIVES', 'SINK': 'COUPONS', 'LOOK': 'CUSTOMIZE', 'HELP': 'ABOUT', 'MAP': 'MAP', 'FLOW': 'FLOW', 'SITES': 'MY FACTORIES', 'PLOT': 'LAYOUT'}.get(st8['tab'], 'BUILDING')
+        name = {'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'DRIVES': 'DRIVES', 'SINK': 'COUPONS', 'LOOK': 'CUSTOMIZE', 'HELP': 'ABOUT', 'MAP': 'MAP', 'FLOW': 'FLOW', 'SITES': 'MY FACTORIES', 'PLOT': 'LAYOUT', 'FRIENDS': 'MULTIPLAYER'}.get(st8['tab'], 'BUILDING')
         button(top, ('SECTION' if st8['menu'] or not st8['picked'] else name) + ('  \u25b4' if st8['menu'] else '  \u25be'), True, menu_, 0, 0, True)
         if st8['menu']:                           # dropped down: the choices, it closes when one is picked
             first = cfg.get('build') if cfg.get('build') and cfg.get('build') not in look['hide'] else 'PHASES'
-            for i, (text, t) in enumerate([('BUILDING', first)] + [({'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'SINK': 'COUPONS', 'SITES': 'MY FACTORIES', 'PLOT': 'LAYOUT'}.get(t, t), t) for t in n_top] + [('ABOUT', 'HELP')]):
+            for i, (text, t) in enumerate([('BUILDING', first)] + [({'ROUTE': 'ROUTES', 'WATT': 'POWER', 'PLAN': 'FACTORY', 'SINK': 'COUPONS', 'SITES': 'MY FACTORIES', 'PLOT': 'LAYOUT', 'FRIENDS': 'MULTIPLAYER'}.get(t, t), t) for t in n_top] + [('ABOUT', 'HELP')]):
                 put(make(tk.Button, top, do=lambda t=t: go(tab=t), text=text, bg=BTN, fg=OR if text == name and st8['picked'] else FG, font=('Segoe UI Semibold', 10), pady=3), 'grid', row=i + 1, column=0, sticky='we', padx=18, pady=1)
-        if st8['tab'] in ('LOOK', 'WATT', 'PLAN', 'HELP', 'MAP', 'FLOW', 'SITES', 'PLOT') or not st8['picked']: return end(nav)
+        if st8['tab'] in ('LOOK', 'WATT', 'PLAN', 'HELP', 'MAP', 'FLOW', 'SITES', 'PLOT', 'FRIENDS') or not st8['picked']: return end(nav)
         if building:
             l = [t for t in ('PHASES', 'TIERS', 'MAM') if t not in look['hide']]; mid = put(make(tk.Frame, nav), 'pack', fill='x', pady=(4, 0)); columns(mid, len(l))
             for i, t in enumerate(l): button(mid, t, t == st8['tab'], lambda t=t: go(tab=t), 0, i, False)
@@ -2334,7 +2338,7 @@ def gui():
         n = math.ceil(sum(up) / 4) * 5; tell(row(), f"High spots: {len(up)}, {sum(up):.0f} m up in all" + ('.' if c.fly or not (trip['build'] and ramps(c)) else f". Ramps take about {n:,} Concrete, you have {c['Cement']:,}"), FG if c.fly or c['Cement'] >= n else HOT)
 
     def pick_page(c):
-        st8['title'] = 'Open to pick your loot'; think(c); share_box(c)
+        st8['title'] = 'Open to pick your loot'; think(c)
         f = row(4); tell(f, 'MAX TRIP', OR, True); small(f, '\u2212', lambda: step(None, -1)); small(f, f"{trip['km']} km" if trip['km'] else 'No limit', lambda: pad_('km'), int(st8.get('pad') == 'km')); small(f, '+', lambda: step(None, 1)); pad_of('km')
         small(f, 'And back', lambda: flick('back'), trip['back'], side='right', padx=(4, 0))
         f = row(3); small(f, 'Skip gas', lambda: flick('nogas'), trip['nogas']); small(f, 'Skip uranium', lambda: flick('norad'), trip['norad'])
@@ -2886,16 +2890,32 @@ def gui():
         return set()
 
     def stops_page(c):
-        route_check(c); share_box(c); d = stops_list(c); old_routes(c); return d
+        route_check(c); d = stops_list(c); old_routes(c); return d
 
-    def share_box(c):                             # PLAY TOGETHER, on top of ROUTES
+    def friends_page(c):                          # MULTIPLAYER: everything for two or more
+        st8['title'] = 'Multiplayer'; st8['next'] = [('Multiplayer', '')]; share_box(c)
+        if c.mates: small(row(6), 'Our bags together', lambda: (trip.update(both=not trip.get('both')), changed()), bool(trip.get('both')))
+        if not together.here(st8['world']): return set()
+        D = rater.d; nm = lambda i: lang.tr(costs['names'].get(i) or D['names'].get(i, i)); num = lambda q: f'{round(q, 1):,g}'
+        title('FACTORY PLAN', size=10)
+        if making: small(row(2), 'Share my factory plan', lambda: (together.on.update(plan=not together.on.get('plan')), together_tick(), changed()), bool(together.on.get('plan')))
+        else: small(row(2), 'Factory plan', lambda: go(tab='PLAN'))
+        for who, n in sorted(together.friends.items()):
+            l = {i: q for i, q in n['plan'].items() if i in rater.std}
+            if not l: continue
+            tell(row(6), 'The factory plan of your friend', OK, True)
+            for i, q in l.items(): tell(row(), f'{num(q)} {nm(i)} a minute', LEFT)
+            if any(making.get(i, 0) < q for i, q in l.items()): small(row(3), 'Add it to my plan', lambda l=l: (making.update({i: max(q, making.get(i, 0)) for i, q in l.items()}), go(tab='PLAN')), 'main')
+        return set()
+
+    def share_box(c):                             # PLAY TOGETHER: the code, who is there, their route
         on, here_ = together.on, together.here(st8['world'])
         if on and together.why: tell(row(4), together.why, HOT)
         for who, n in sorted(together.friends.items()) if here_ else ():
             left = [x for x in n['stops'] if any(q[2] not in c.taken for q in x['items'])]
             if not left or n['with'] or trip['route'] and trip['route'].get('with') == who: continue
             f = row(4); words = f'The route of your friend: {len(left)} stops'; tell(f, words, OK, True); f = row(2) if crowded(words, 'Take the same route') else f; small(f, 'Take the same route', lambda who=who: same_route(who), 'main', side='right', padx=(4, 0))
-        if not unfold(('share',), 'Play together' + (f": {on['world'] or 'on'}" if on else ''), OK if on else FG): return
+        title('Play together' + (f": {on['world'] or 'on'}" if on else ''), OK if on else None, size=10)
         if not on:
             tell(row(3), "See the same world and each other's routes. What one of you takes disappears for both."); f = row(4)
             small(f, 'Share this world', lambda: (together.start(st8['world']), changed()), 'main') if st8['world'] else None
@@ -2924,7 +2944,7 @@ def gui():
         if together.on and not together.on['world'] and together.file() and (n := session(together.file())): together.on['world'] = n; remember()
         if not st8['data']: return
         c, t = st8['data'][0], trip['route']; here_ = together.here(st8['world']); on_way = here_ and t and not t.get('ended') and not st8['resume']
-        if here_: together.tell([x for x in ({'pos': x['pos'], 'items': [q for q in x['items'] if q[2] not in c.taken]} for x in (t['stops'][i] for i in stops_left(t, c.taken))) if x['items']] if on_way else [], bool(t and t['back']), bool(on_way and t.get('with') in together.friends), sorted(aims(t)) if on_way else [])
+        if here_: together.tell([x for x in ({'pos': x['pos'], 'items': [q for q in x['items'] if q[2] not in c.taken]} for x in (t['stops'][i] for i in stops_left(t, c.taken))) if x['items']] if on_way else [], bool(t and t['back']), bool(on_way and t.get('with') in together.friends), sorted(aims(t)) if on_way else [], making)
         if together.friends and here_ and 'both' not in trip: trip['both'] = True; together.changed = True      # two people carry more; can be turned off under Pick loot
         if not together.changed: return
         together.changed = False; n = together.friends.get(t.get('with')) if on_way else None
@@ -3215,6 +3235,7 @@ def gui():
         if st8['resume'] and trip['route'] and route_left(c): sloop.grid_remove(); return finish(half_done(c), 'Later keeps it under ROUTES, My route')
         if st8['tab'] == 'ROUTE': sloop.grid_remove(); return finish(pick_page(c) if page == 'Pick' else spots_page(c) if page == 'Spots' else stops_page(c), 'Straight line distances, from where you were at the last save')
         if st8['tab'] == 'MAP': sloop.grid_remove(); return finish(map_page(c), 'From your last save')
+        if st8['tab'] == 'FRIENDS': sloop.grid_remove(); return finish(friends_page(c), 'From your last save')
         if st8['tab'] == 'FLOW': sloop.grid_remove(); return finish(flow_page(c), 'Uses your recipes and the costs of this world')
         if st8['tab'] == 'SITES': sloop.grid_remove(); return finish(sites_page(c), 'From your last save')
         if st8['tab'] == 'PLOT': sloop.grid_remove(); return finish(plot_page(c), 'Uses your recipes and the costs of this world')

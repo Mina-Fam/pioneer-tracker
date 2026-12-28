@@ -971,3 +971,7 @@ It starts the next time you open the tracker = It beginneth when next thou opene
 New versions come from GitHub = Newer editions come from GitHub
 The new version could not be put in this folder, download it from the page = The newer edition could not be laid in this folder, fetch it from the page
 Our bags together = Our packs as one
+Multiplayer = Fellowship
+Share my factory plan = Share mine own factory plot
+The factory plan of your friend = The factory plot of thy friend
+Add it to my plan = Add it unto my plot

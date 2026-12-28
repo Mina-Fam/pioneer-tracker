@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Ji pasileis, kai kitą kartą atv
 New versions come from GitHub = Naujos versijos ateina iš GitHub
 The new version could not be put in this folder, download it from the page = Naujos versijos nepavyko įdėti į šį aplanką, atsisiųsk ją iš puslapio
 Our bags together = Mūsų krepšiai kartu
+Multiplayer = Keli žaidėjai
+Share my factory plan = Dalintis mano gamyklos planu
+The factory plan of your friend = Tavo draugo gamyklos planas
+Add it to my plan = Pridėti prie mano plano

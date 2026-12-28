@@ -1,5 +1,5 @@
 """Checks that need no game and no save. Run: python tests/test_tracker.py"""
-import json, os, re, struct, sys, tempfile, unittest
+import json, os, re, struct, sys, tempfile, types, unittest
 from collections import Counter
 from importlib.machinery import SourceFileLoader
 
@@ -107,6 +107,12 @@ class Sharing(unittest.TestCase):
     def test_only_good_things_come_in(self):
         self.assertIsNone(T.share.good_note([])); n = T.share.good_note({'gone': {'a': 5, 'b': 'x', 'c': -1}, 'stops': [{'pos': [1, 2, float('nan')], 'items': [['a', 1, 'b']]}, ROUTE['stops'][0], 7]})
         self.assertEqual((n['gone'], len(n['stops']), n['with']), ({'a': 5}, 1, False)); self.assertEqual(T.share.good({'code': '../..', 'world': 'x', 'host': True}), {})
+
+    def test_factory_plan(self):
+        n = T.share.good_note({'plan': {'Rotor': 5, 'bad name': 1, 'Wire': -3, 'Cable': 'x', 'Steel': True, 'Motor': 2.5}}); self.assertEqual(n['plan'], {'Rotor': 5, 'Motor': 2.5}); self.assertEqual(T.share.good_note({'plan': [1]})['plan'], {}); self.assertEqual(T.share.good_note({})['plan'], {})
+        d = {'code': T.share.new_code(), 'world': 'A', 'host': False, 'me': 'a' * 12}; self.assertNotIn('plan', T.share.good(d)); self.assertTrue(T.share.good({**d, 'plan': True})['plan'])
+        s = types.SimpleNamespace(on={}, note=None, wake=types.SimpleNamespace(set=lambda: 0)); tell = T.share.Share.tell
+        tell(s, [], False, False, (), {'Rotor': 5}); self.assertEqual(s.note['plan'], {}); s.on = {'plan': True}; tell(s, [], False, False, (), {'Rotor': 5}); self.assertEqual(s.note['plan'], {'Rotor': 5})      # only when it was turned on
 
 
 class Done(unittest.TestCase):

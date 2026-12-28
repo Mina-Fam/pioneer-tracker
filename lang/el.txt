@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Ξεκινά την επόμεν�
 New versions come from GitHub = Οι νέες εκδόσεις έρχονται από το GitHub
 The new version could not be put in this folder, download it from the page = Η νέα έκδοση δεν μπήκε σε αυτόν τον φάκελο, κατέβασέ την από τη σελίδα
 Our bags together = Οι τσάντες μας μαζί
+Multiplayer = Πολλοί παίκτες
+Share my factory plan = Μοιράσου το σχέδιο του εργοστασίου μου
+The factory plan of your friend = Το σχέδιο εργοστασίου του φίλου σου
+Add it to my plan = Πρόσθεσέ το στο σχέδιό μου

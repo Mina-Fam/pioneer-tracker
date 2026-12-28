@@ -971,3 +971,7 @@ It starts the next time you open the tracker = 다음에 프로그램을 열 때
 New versions come from GitHub = 새 버전은 GitHub에서 옵니다
 The new version could not be put in this folder, download it from the page = 새 버전을 이 폴더에 넣지 못했습니다, 페이지에서 내려받으세요
 Our bags together = 우리 가방 합치기
+Multiplayer = 멀티플레이
+Share my factory plan = 내 공장 계획 공유
+The factory plan of your friend = 친구의 공장 계획
+Add it to my plan = 내 계획에 추가

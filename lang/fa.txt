@@ -971,3 +971,7 @@ It starts the next time you open the tracker = دفعهٔ بعد که برنام
 New versions come from GitHub = نسخه‌های تازه از GitHub می‌آیند
 The new version could not be put in this folder, download it from the page = نسخهٔ تازه در این پوشه قرار نگرفت، آن را از صفحه دانلود کن
 Our bags together = کیف‌های ما با هم
+Multiplayer = چندنفره
+Share my factory plan = نقشهٔ کارخانه‌ام را به اشتراک بگذار
+The factory plan of your friend = نقشهٔ کارخانهٔ دوستت
+Add it to my plan = به نقشهٔ من اضافه کن

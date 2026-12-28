@@ -971,3 +971,7 @@ It starts the next time you open the tracker = Pokreće se kad sledeći put otvo
 New versions come from GitHub = Nove verzije dolaze sa GitHub-a
 The new version could not be put in this folder, download it from the page = Nova verzija nije mogla da se stavi u ovu fasciklu, preuzmi je sa stranice
 Our bags together = Naše torbe zajedno
+Multiplayer = Više igrača
+Share my factory plan = Podeli moj plan fabrike
+The factory plan of your friend = Plan fabrike tvog prijatelja
+Add it to my plan = Dodaj ga u moj plan

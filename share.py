@@ -64,7 +64,8 @@ def good_note(j):
     if not isinstance(j, dict): return None
     l = lambda k: j[k] if isinstance(j.get(k), list) else []
     g = j['gone'] if isinstance(j.get('gone'), dict) else {}      # {name of the loot: how many seconds ago}
-    return {'with': j.get('with') is True, 'gone': {k: v for k, v in list(g.items())[:2000] if len(k) < 120 and type(v) in (int, float) and 0 <= v < HOURS * 3600}, 'stops': [{'pos': x['pos'], 'items': x['items']} for x in l('stops')[:60] if good_stop(x)], 'back': j.get('back') is True, 'main': [x for x in l('main')[:2000] if isinstance(x, str) and len(x) < 120]}
+    p = j['plan'] if isinstance(j.get('plan'), dict) else {}      # {part: how many a minute}
+    return {'plan': {k: v for k, v in list(p.items())[:60] if re.fullmatch(r'\w{1,80}', k) and type(v) in (int, float) and 0 < v < 1e5}, 'with': j.get('with') is True, 'gone': {k: v for k, v in list(g.items())[:2000] if len(k) < 120 and type(v) in (int, float) and 0 <= v < HOURS * 3600}, 'stops': [{'pos': x['pos'], 'items': x['items']} for x in l('stops')[:60] if good_stop(x)], 'back': j.get('back') is True, 'main': [x for x in l('main')[:2000] if isinstance(x, str) and len(x) < 120]}
 
 
 def good(d):
@@ -72,7 +73,7 @@ def good(d):
     try: ok = isinstance(d, dict) and clean(d['code']) == d['code'] and isinstance(d['world'], str) and isinstance(d['host'], bool) and re.fullmatch('[0-9a-f]{12}', d['me']) and (not d['host'] or re.fullmatch('[0-9a-f]{32}', d['owner']))
     except (KeyError, TypeError): ok = False
     if not ok: return {}
-    t = d.get('ticks'); return {**{k: d[k] for k in ('code', 'world', 'host', 'me', 'owner') if k in d}, 'ticks': {k: v for k, v in (t if isinstance(t, dict) else {}).items() if type(v) in (int, float)}}
+    t = d.get('ticks'); return {**{k: d[k] for k in ('code', 'world', 'host', 'me', 'owner') if k in d}, **({'plan': True} if d.get('plan') is True else {}), 'ticks': {k: v for k, v in (t if isinstance(t, dict) else {}).items() if type(v) in (int, float)}}
 
 
 def my_number(saves):
@@ -115,9 +116,9 @@ class Share:
     def gone(self, saved):
         """What one of you ticked off after this save. Older ticks do not count: the save itself knows better, so a wrong click heals by itself."""
         return {k for l in [self.on.get('ticks', {}), *(f['gone'] for f in list(self.friends.values()))] for k, v in dict(l).items() if v > (saved or 0) - 5}
-    def tell(self, stops, back, along, main=()):
-        """My route, for the others. along: it is the route of one of them. main: the loot it is for."""
-        new = {'stops': stops[:60], 'back': back, 'with': along, 'main': list(main)[:2000]}
+    def tell(self, stops, back, along, main=(), plan=None):
+        """My route, for the others. along: it is the route of one of them. main: the loot it is for. plan: my factory plan, only when I share it."""
+        new = {'stops': stops[:60], 'back': back, 'with': along, 'main': list(main)[:2000], 'plan': dict(plan) if plan and self.on.get('plan') else {}}
         if new != self.note: self.note = new; self.wake.set()
 
     # ---- the mailbox
@@ -158,7 +159,7 @@ class Share:
             try: x = good_note(json.loads(unlock(key, n['who'].encode(), base64.b64decode(n['b']))))
             except ValueError: continue
             if x: l[n['who']] = {**x, 'gone': {k: time.time() - n['age'] / 1000 - v for k, v in x['gone'].items()}}
-        same = lambda a: {k: (set(v['gone']), v['stops'], v['with']) for k, v in a.items()}
+        same = lambda a: {k: (set(v['gone']), v['stops'], v['with'], v['plan']) for k, v in a.items()}
         if self.on is not on: return
         if same(l) != same(self.friends) or self.why: self.changed = True; self.busy = time.time()
         l = {k: {**v, 'gone': {a: self.friends.get(k, v)['gone'].get(a, b) for a, b in v['gone'].items()}} for k, v in l.items()}
