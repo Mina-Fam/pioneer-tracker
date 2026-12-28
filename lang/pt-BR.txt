@@ -971,4 +971,3 @@ It starts the next time you open the tracker = Ela começa na próxima vez que v
 New versions come from GitHub = As novas versões vêm do GitHub
 The new version could not be put in this folder, download it from the page = Não foi possível colocar a nova versão nesta pasta, baixe-a da página
 Our bags together = Nossas mochilas juntas
-Open the crash pod, then take the wreckage apart for a few more parts = Abra a cápsula e depois desmonte os destroços para pegar mais algumas peças

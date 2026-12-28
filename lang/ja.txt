@@ -971,4 +971,3 @@ It starts the next time you open the tracker = 次にツールを開いたとき
 New versions come from GitHub = 新しいバージョンは GitHub から届きます
 The new version could not be put in this folder, download it from the page = 新しいバージョンをこのフォルダーに入れられませんでした、ページからダウンロードしてください
 Our bags together = みんなのバッグを合わせる
-Open the crash pod, then take the wreckage apart for a few more parts = ポッドを開けてから残骸を解体すると、部品がもう少し手に入ります

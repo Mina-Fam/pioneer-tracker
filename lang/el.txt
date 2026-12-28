@@ -971,4 +971,3 @@ It starts the next time you open the tracker = Ξεκινά την επόμεν�
 New versions come from GitHub = Οι νέες εκδόσεις έρχονται από το GitHub
 The new version could not be put in this folder, download it from the page = Η νέα έκδοση δεν μπήκε σε αυτόν τον φάκελο, κατέβασέ την από τη σελίδα
 Our bags together = Οι τσάντες μας μαζί
-Open the crash pod, then take the wreckage apart for a few more parts = Άνοιξε την κάψουλα και μετά διάλυσε τα συντρίμμια για μερικά ακόμη εξαρτήματα

@@ -971,4 +971,3 @@ It starts the next time you open the tracker = It starts the next time you open 
 New versions come from GitHub = Newer builds come from GitHub
 The new version could not be put in this folder, download it from the page = The newer build would not go in this folder, take it from the page
 Our bags together = Our bags as one
-Open the crash pod, then take the wreckage apart for a few more parts = Open the pod, then take the wreck to bits for a few more parts

@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, gamemap, land, lang, lines, live, plot, real, route, share, subprocess, update as renew
 
-VERSION = '0.1.40'
+VERSION = '0.1.41'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -3182,7 +3182,6 @@ def gui():
             for q in x['items']: n[q[0]] += q[1]
             was_ = route.slots(bag, space) if space else 0; bag.update(n); more = route.slots(bag, space) - was_ if space else 0
             tell(row(), ',  '.join(f'{q} {k}' for k, q in n.most_common()) + (f"   ({more} slot{'s' * (more != 1)})" if more else ''))
-            if not j and any(l[0] == 'Crash Pod' and math.dist(l[2], x['pos']) < 40 for l in LOOT): tell(row(), 'Open the crash pod, then take the wreckage apart for a few more parts', DIM)
             warn = route.warnings(x, have)
             if warn: tell(row(), ', '.join(warn), '#e39a80')
             also(f'stop{i}', x['pos'], by_stop[i], warn, i)

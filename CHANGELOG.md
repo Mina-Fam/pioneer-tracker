@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.41
+
+- ROUTES: the note about the wreckage at crash sites is gone again, it was too much.
+
 ## 0.1.40
 
 - ROUTES: **Our bags together** counts the free slots of everybody in the world, so the route holds more when you play with a friend. It turns on by itself the first time you use Play together.

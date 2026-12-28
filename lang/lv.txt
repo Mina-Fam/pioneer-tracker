@@ -971,4 +971,3 @@ It starts the next time you open the tracker = Tā sāksies, kad nākamreiz atv�
 New versions come from GitHub = Jaunās versijas nāk no GitHub
 The new version could not be put in this folder, download it from the page = Jauno versiju nevarēja ielikt šajā mapē, lejupielādē to no lapas
 Our bags together = Mūsu somas kopā
-Open the crash pod, then take the wreckage apart for a few more parts = Atver kapsulu, tad izjauc atlūzas un iegūsti vēl dažas detaļas

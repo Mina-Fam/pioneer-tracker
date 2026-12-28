@@ -971,4 +971,3 @@ It starts the next time you open the tracker = A program következő megnyitása
 New versions come from GitHub = Az új verziók a GitHubról jönnek
 The new version could not be put in this folder, download it from the page = Az új verziót nem lehetett ebbe a mappába tenni, töltsd le az oldalról
 Our bags together = A táskáink együtt
-Open the crash pod, then take the wreckage apart for a few more parts = Nyisd ki a kapszulát, aztán bontsd szét a roncsot még néhány alkatrészért

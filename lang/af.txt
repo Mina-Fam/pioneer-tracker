@@ -971,4 +971,3 @@ It starts the next time you open the tracker = Dit begin die volgende keer dat j
 New versions come from GitHub = Nuwe weergawes kom van GitHub af
 The new version could not be put in this folder, download it from the page = Die nuwe weergawe kon nie in hierdie vouer gesit word nie, laai dit van die bladsy af
 Our bags together = Ons sakke saam
-Open the crash pod, then take the wreckage apart for a few more parts = Maak die pod oop en haal dan die wrak uitmekaar vir nog 'n paar onderdele

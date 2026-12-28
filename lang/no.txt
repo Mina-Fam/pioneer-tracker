@@ -971,4 +971,3 @@ It starts the next time you open the tracker = Den starter neste gang du åpner 
 New versions come from GitHub = Nye versjoner kommer fra GitHub
 The new version could not be put in this folder, download it from the page = Den nye versjonen kunne ikke legges i denne mappen, last den ned fra siden
 Our bags together = Sekkene våre sammen
-Open the crash pod, then take the wreckage apart for a few more parts = Åpne kapselen, og ta så vraket fra hverandre for noen flere deler

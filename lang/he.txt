@@ -971,4 +971,3 @@ It starts the next time you open the tracker = היא תתחיל בפעם הבא
 New versions come from GitHub = גרסאות חדשות מגיעות מ-GitHub
 The new version could not be put in this folder, download it from the page = לא היה אפשר לשים את הגרסה החדשה בתיקייה הזאת, הורד אותה מהדף
 Our bags together = התיקים שלנו יחד
-Open the crash pod, then take the wreckage apart for a few more parts = פתח את הקפסולה ואז פרק את ההריסות בשביל עוד כמה חלקים

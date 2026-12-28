@@ -971,4 +971,3 @@ It starts the next time you open the tracker = 다음에 프로그램을 열 때
 New versions come from GitHub = 새 버전은 GitHub에서 옵니다
 The new version could not be put in this folder, download it from the page = 새 버전을 이 폴더에 넣지 못했습니다, 페이지에서 내려받으세요
 Our bags together = 우리 가방 합치기
-Open the crash pod, then take the wreckage apart for a few more parts = 포드를 연 다음 잔해를 해체하면 부품을 조금 더 얻습니다

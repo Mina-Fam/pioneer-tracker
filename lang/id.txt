@@ -971,4 +971,3 @@ It starts the next time you open the tracker = Dimulai saat kamu membuka tracker
 New versions come from GitHub = Versi baru datang dari GitHub
 The new version could not be put in this folder, download it from the page = Versi baru tidak bisa ditaruh di folder ini, unduh dari halamannya
 Our bags together = Tas kita digabung
-Open the crash pod, then take the wreckage apart for a few more parts = Buka kapsulnya, lalu bongkar puingnya untuk beberapa komponen lagi

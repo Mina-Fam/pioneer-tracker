@@ -971,4 +971,3 @@ It starts the next time you open the tracker = Tibda d-darba li jmiss li tiftaħ
 New versions come from GitHub = Il-verżjonijiet ġodda jiġu minn GitHub
 The new version could not be put in this folder, download it from the page = Il-verżjoni l-ġdida ma setgħetx titpoġġa f'dan il-folder, niżżilha mill-paġna
 Our bags together = Il-basktijiet tagħna flimkien
-Open the crash pod, then take the wreckage apart for a few more parts = Iftaħ il-kapsula, imbagħad żarma l-fdalijiet għal ftit partijiet oħra

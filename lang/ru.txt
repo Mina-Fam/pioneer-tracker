@@ -971,4 +971,3 @@ It starts the next time you open the tracker = Она запустится, ко
 New versions come from GitHub = Новые версии приходят с GitHub
 The new version could not be put in this folder, download it from the page = Новую версию не удалось положить в эту папку, скачай её со страницы
 Our bags together = Наши сумки вместе
-Open the crash pod, then take the wreckage apart for a few more parts = Открой капсулу, потом разбери обломки, чтобы получить ещё немного деталей

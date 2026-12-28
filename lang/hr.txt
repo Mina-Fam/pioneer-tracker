@@ -971,4 +971,3 @@ It starts the next time you open the tracker = Pokreće se kad sljedeći put otv
 New versions come from GitHub = Nove verzije dolaze s GitHuba
 The new version could not be put in this folder, download it from the page = Nova verzija nije se mogla staviti u ovu mapu, preuzmi je sa stranice
 Our bags together = Naše torbe zajedno
-Open the crash pod, then take the wreckage apart for a few more parts = Otvori kapsulu, pa rastavi olupinu za još nekoliko dijelova

@@ -971,4 +971,3 @@ It starts the next time you open the tracker = دفعهٔ بعد که برنام
 New versions come from GitHub = نسخه‌های تازه از GitHub می‌آیند
 The new version could not be put in this folder, download it from the page = نسخهٔ تازه در این پوشه قرار نگرفت، آن را از صفحه دانلود کن
 Our bags together = کیف‌های ما با هم
-Open the crash pod, then take the wreckage apart for a few more parts = کپسول را باز کن، بعد لاشه را باز کن تا چند قطعهٔ دیگر بگیری

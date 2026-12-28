@@ -971,4 +971,3 @@ It starts the next time you open the tracker = จะเริ่มใช้เ
 New versions come from GitHub = เวอร์ชันใหม่มาจาก GitHub
 The new version could not be put in this folder, download it from the page = ใส่เวอร์ชันใหม่ในโฟลเดอร์นี้ไม่ได้ ให้ดาวน์โหลดจากหน้าเว็บ
 Our bags together = รวมกระเป๋าของเรา
-Open the crash pod, then take the wreckage apart for a few more parts = เปิดแคปซูล แล้วรื้อซากเพื่อเอาชิ้นส่วนเพิ่มอีกเล็กน้อย
