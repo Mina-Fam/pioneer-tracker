@@ -20,6 +20,10 @@ A small see-through window on top of Satisfactory that reads your save and tells
 |---|---|---|---|
 | ![Building](pictures/building.png) | ![Factory](pictures/factory.png) | ![Drives](pictures/drives.png) | ![Routes](pictures/routes.png) |
 
+| Play together |
+|---|
+| ![Play together](pictures/together.png) |
+
 ## What it does
 
 - **Building:** what you have and still need for every Space Elevator phase, HUB tier and MAM tree, down to the basic parts. Click an item to count with a special recipe you unlocked. The **BUILD LIST** there adds up the parts for anything the build gun can make: tractors, trucks, trains, drones, belts, walls and more.
@@ -32,6 +36,7 @@ A small see-through window on top of Satisfactory that reads your save and tells
 - **My factories:** every group of machines you built, what it makes, what it has left over and what it is short of.
 - **Coupons:** what you can put in the AWESOME Sink without missing it later, and what to buy first in the shop. **BUILD IT** makes a line for the points you want: add machines and ores yourself, or let it choose the parts. The coupon calculator shows how many coupons that gives.
 - **Routes:** a trip past the loot you want (Somersloops, Mercer Spheres, slugs, crash pods, parts), based on distance, monsters, gas, and how much fits in your inventory. Without picking anything, it suggests a trip for what you need most now. It also shows crash pods on the way, what to pack for them, and what else lies around each stop (parts you need come first), and copies the coordinates. It sees after every save which stop you are going to, and a small map can stay open with the way there.
+- **Play together:** give a friend a code and they see your world and your route in their own tracker, from where they stand. What one of you takes is gone from the route of the other, and the route can count the free slots of both bags.
 - **Build spots:** the best free nodes for oil, coal, geysers and every ore, by distance and amount. Coal next to water comes first. Worlds with changed nodes work too. It also has 10 places for a main base, sorted by popular, scenic, resources or distance.
 
 Worlds with other Game Modes work too: the costs of the Space Elevator, the recipes and the power are read from your save.
