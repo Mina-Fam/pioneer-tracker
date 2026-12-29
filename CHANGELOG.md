@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.45
+
+- MAP: nodes that already have a miner or a pump are on the map too, with a tick. Before, only free nodes were there.
+
 ## 0.1.44
 
 - ROUTES: a route never loses a stop anymore because your pockets are filling up. Every stop stays on the list, and the list says where to empty your pockets before you go on. After a save only the order can change, when that is a lot shorter.

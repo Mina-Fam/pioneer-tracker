@@ -103,9 +103,9 @@ def load_nodes():
 
 
 def world_nodes(objs, normal):
-    """([(resource, purity, position)] nobody uses yet, how many are different from a normal world): a world with other nodes or purity has that written on each node."""
+    """([(resource, purity, position)] nobody uses yet, how many are different from a normal world, the ones with a miner on them): a world with other nodes or purity has that written on each node."""
     used, other = in_use(objs, normal)
-    return [v for k, v in {**normal, **other}.items() if k not in used], sum(v[:2] != normal[k][:2] for k, v in other.items())
+    all_ = {**normal, **other}; return [v for k, v in all_.items() if k not in used], sum(v[:2] != normal[k][:2] for k, v in other.items()), [v for k, v in all_.items() if k in used]
 
 
 def in_use(objs, normal):

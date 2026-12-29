@@ -33,7 +33,7 @@ class Map:
         return self.art[k]
 
     def show(self, path, layers, me, stops):
-        """layers: [(picture, colour, ring, [(x, y, text)])], me: where the player is, stops: [(number, x, y, text)] of the route in order, the next one first."""
+        """layers: [(picture, colour, ring, [(x, y, text)], True = with a tick: in use)], me: where the player is, stops: [(number, x, y, text)] of the route in order, the next one first."""
         self.layers, self.me, self.stops = layers, me, stops
         if path != self.path or path and not self.pic and not self.on:
             self.free(); self.path = path; self.art = {}
@@ -77,13 +77,14 @@ class Map:
         if not self.on or not self.at: return
         c = self.c; w, h = self.room(); x0, y0, k = self.at; x0, y0 = x0 - w * k / 2, y0 - h * k / 2; c.delete('dot'); self.dots = []; big = k <= CLOSE
         if self.pic: self.photo = tk.PhotoImage(master=c, data=self.pic.view(x0, y0, k, (w + 3) // 4 * 4, h), format='ppm'); c.itemconfig(self.back, image=self.photo)
-        for name, colour, ring, l in self.layers:
+        for name, colour, ring, l, *busy in self.layers:
             art = self.picture(name) if big and name else None; s = 15 if art else 7 if big else 5
             for x, y, text in l:
                 p, q = (x - x0) / k, (y - y0) / k
                 if not (-s < p < w + s and -s < q < h + s): continue
                 if art: c.create_oval(p - s, q - s, p + s, q + s, fill='#1b1e27', outline=ring, width=3, tags='dot'); c.create_image(p, q, image=art, tags='dot')
                 else: c.create_oval(p - s, q - s, p + s, q + s, fill=colour, outline=ring, width=2, tags='dot')
+                if any(busy) and big: c.create_oval(p + s - 9, q - s - 4, p + s + 5, q - s + 10, fill='#ffffff', outline='#0b0d12', tags='dot'); c.create_text(p + s - 2, q - s + 3, text='\u2713', fill='#0b0d12', font=('Segoe UI', 8, 'bold'), tags='dot')
                 self.dots.append((p, q, s, text, x, y))
         way = ([self.me[:2]] if self.me else []) + [(x, y) for _, x, y, _ in self.stops]
         if self.stops and len(way) > 1:

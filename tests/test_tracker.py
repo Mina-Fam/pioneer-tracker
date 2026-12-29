@@ -219,6 +219,11 @@ class Routes(unittest.TestCase):
         space = {'free': 1, 'size': {'Rotor': 100, 'Wire': 100, 'Cable': 100}, 'part': {}}
         self.assertTrue(route.best_route(one, {'Rotor': 0}, (0, 0, 0), None, True, space)['stops']); self.assertFalse(route.best_route(both, {'Rotor': 0}, (0, 0, 0), None, True, space)['stops'])
 
+    def test_nodes_in_use_are_known(self):
+        d = lambda k: b'mExtractableResource\0....Persistent_Level:PersistentLevel.' + k + b'\0'; N = {'A1': ('OreIron', 1, (0, 0, 0)), 'A2': ('Coal', 0, (1, 0, 0))}
+        up = b'mPurityOverride\0..EResourcePurity\0..RP_Pure\0'
+        self.assertEqual(route.world_nodes([(b'x.Miner', True, d(b'A1')), (b'x.A1', True, up)], N), ([N['A2']], 1, [('OreIron', 2, (0, 0, 0))]))
+
     def test_full_pockets_keep_every_stop(self):
         stop = lambda *l: {'pos': (0, 0, 0), 'items': [(k, n, k, {}) for k, n in l]}; empty = {'free': 5, 'size': {'Rotor': 100, 'Wire': 100}, 'part': {}}; l = [stop(('Rotor', 200)), stop(('Wire', 100)), stop(('Rotor', 250), ('Wire', 50)), stop(('Wire', 900)), stop(('Wire', 100))]
         self.assertEqual(route.empties(l, {**empty, 'free': 3}, empty), {2, 3, 4}); self.assertEqual(route.empties(l[:2], {**empty, 'free': 1}, empty), {0}); self.assertEqual(route.empties(l[:3], empty, {**empty, 'free': 40}), {2})

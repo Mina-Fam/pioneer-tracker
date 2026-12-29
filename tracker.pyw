@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, gamemap, land, lang, lines, live, plot, real, route, share, subprocess, update as renew
 
-VERSION = '0.1.44'
+VERSION = '0.1.45'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -373,7 +373,7 @@ def read(path):
             v = amount_after(d, m.end(), b'NumItems')
             if v:
                 c[(m.group(1) or m.group(2)).decode()] += v
-    sid = re.search(r'[\\/](\d{17})[\\/]', path); who = route.mine(objs, sid and sid.group(1)); c.taken, c.seen, c.me = route.look(s, LOOT, who); c.fly = any(re.search(rb'Char_Player_C_\d+\.BackSlot$', n) and (not who or who.encode() in n) and re.search(rb'Jet_?Pack|Hover_?Pack', d, re.I) for n, _, d in objs); c.nodes, c.odd = route.world_nodes(objs, NODES); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs); c.lines = drives.lines(objs); c.alone, c.stand = drives.running(objs), route.standing(s); c.net, c.where = real.wires(objs), route.everything(s); used_, other_ = route.in_use(objs, NODES); c.dug = {k: v for k, v in {**NODES, **other_}.items() if k in used_}; c.places = route.buildings(s); c.looped = looped(objs)
+    sid = re.search(r'[\\/](\d{17})[\\/]', path); who = route.mine(objs, sid and sid.group(1)); c.taken, c.seen, c.me = route.look(s, LOOT, who); c.fly = any(re.search(rb'Char_Player_C_\d+\.BackSlot$', n) and (not who or who.encode() in n) and re.search(rb'Jet_?Pack|Hover_?Pack', d, re.I) for n, _, d in objs); c.nodes, c.odd, c.busy = route.world_nodes(objs, NODES); c.drives = drives.waiting(objs); c.built, c.making = drives.factory(objs); c.lines = drives.lines(objs); c.alone, c.stand = drives.running(objs), route.standing(s); c.net, c.where = real.wires(objs), route.everything(s); used_, other_ = route.in_use(objs, NODES); c.dug = {k: v for k, v in {**NODES, **other_}.items() if k in used_}; c.places = route.buildings(s); c.looped = looped(objs)
     c.boost = boosts(objs); c.paid = Counter(); c.own, c.put, c.trees = set(), {}, set(); c.space, c.parts, c.energy = world_costs(s)
     for name, _, d in objs:
         if name.endswith(b'.SchematicManager'): c.own, c.put = milestones(d)
@@ -2993,8 +2993,8 @@ def gui():
         if stops: small(row(3), 'SMALL MAP', lambda: (st8.update(mini=True), changed()), 'main')
         elif 'route' in on: small(row(4), 'Pick loot', lambda: go(tab='ROUTE'))
         n_ = sum(k in on for k in ORES)
-        if unfold(('map', 'ore'), 'Free nodes' + (f' ({n_})' if n_ else '')):
-            chips([(k, f'{name} ({sum(n[0] == k for n in c.nodes)})', k) for k, (name, _) in ORES.items()]); small(row(3), 'All on or off', lambda: all_(list(ORES))); f = row(3, 'grid'); columns(f, 3)
+        if unfold(('map', 'ore'), 'Nodes' + (f' ({n_})' if n_ else '')):
+            chips([(k, f'{name} ({sum(n[0] == k for n in c.nodes + c.busy)})', k) for k, (name, _) in ORES.items()]); small(row(3), 'All on or off', lambda: all_(list(ORES))); f = row(3, 'grid'); columns(f, 3)
             for i, (word, colour) in enumerate(PURE): lit = 'no ' + word not in on; put(make(tk.Button, f, do=lambda w=word: flip_('no ' + w), text='\u25cf ' + word.capitalize(), bg=SEL if lit else BTN, fg=colour if lit else DIM, font=('Segoe UI', 10, 'bold'), pady=2), 'grid', column=i, sticky='we', padx=1)
         kinds = [k for k, _ in LOOTS]; n_ = sum(k in on for k in kinds + ['parts'])
         if unfold(('map', 'loot'), 'Loot still out there' + (f' ({n_})' if n_ else '')): left = Counter(l[0] if l[0] in kinds else 'parts' for l in LOOT if l[3] not in c.taken); chips([(k, f'{k} ({left[k]})', k) for k in kinds] + [('parts', f"Parts ({left['parts']})", None)], 3); small(row(3), 'All on or off', lambda: all_(kinds + ['parts']))
@@ -3008,7 +3008,7 @@ def gui():
         if 'built' in on:
             for k, colour in (('Machines', '#e8eaf0'), ('Generators', '#ffe14d'), ('Miners and pumps', '#7fd8c4'), ('Stations', '#6fa8ff')): out.append((None, colour, '#0b0d12', [at_(POWER_INFO.get('names', {}).get(b, b[6:-2]), p) for b, p in getattr(c, 'places', {}).get(k, ())]))
         for k, (name, colour) in ORES.items():
-            if k in on: out += [(k, colour, ring, [at_(lang.tr(name), n[2], ', ' + lang.tr(word)) for n in c.nodes if n[0] == k and n[1] == p]) for p, (word, ring) in enumerate(PURE) if 'no ' + word not in on]
+            if k in on: out += [(k, colour, ring, [at_(lang.tr(name), n[2], ', ' + lang.tr(word) + (f"\n\u2713 {lang.tr('Your miners')}" if busy else '')) for n in l if n[0] == k and n[1] == p], busy) for busy, l in ((False, c.nodes), (True, c.busy)) for p, (word, ring) in enumerate(PURE) if 'no ' + word not in on]
         for k, colour in LOOTS:
             if k in on: out.append((k, colour, '#e8eaf0', [at_(lang.tr(k), l[2]) for l in LOOT if l[0] == k and l[3] not in c.taken]))
         if 'parts' in on: kinds = {k for k, _ in LOOTS}; out.append((None, '#b9c2d6', '#0b0d12', [at_(f'{l[1]} {lang.tr(l[0])}', l[2]) for l in LOOT if l[0] not in kinds and l[3] not in c.taken]))
