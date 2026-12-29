@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.46
+
+- A new, calmer layout. Instead of a long menu there are four tabs: NOW, FIND, FACTORY and PROGRESS. Everything from before is still there, one click deeper.
+- A box to ask something: "closest caterium", "where are my copper sheets", "how do I make a computer", "what can I research now". It answers from your save, without AI or internet.
+- ROUTES: the next stop is one big card. All stops, the options and older routes open with a click.
+- Long explanations and lists are folded away until you click them.
+
 ## 0.1.45
 
 - MAP: nodes that already have a miner or a pump are on the map too, with a tick. Before, only free nodes were there.

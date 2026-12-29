@@ -12,6 +12,29 @@ COSTS, DRIVES = (json.load(open(os.path.join(HERE, f), encoding='utf-8')) for f 
 ROUTE = {'start': 1.5, 'stops': [{'pos': [1, 2, 3.5], 'items': [['Steel Beam', 50, 'a']]}], 'got': [0], 'back': True}
 
 
+class Asking(unittest.TestCase):
+    """The question box answers from the save, takes typing mistakes and never makes something up."""
+    def ask(self, text):
+        names = {'CopperSheet': 'Copper Sheet', 'OreGold': 'Caterium Ore', 'Cable': 'Cable', 'Wire': 'Wire', 'HardDrive': 'Hard Drive', 'Fabric': 'Fabric'}; w = self.w = getattr(self, 'w', None) or types.SimpleNamespace(
+            items={**{v: k for k, v in names.items()}, 'Crash Pod': None}, names=names, have=Counter({'CopperSheet': 100, 'Fabric': 21, 'Wire': 3}), me=(0, 0, 0), loot={'Crash Pod': [('a', 1, (0, -300, 0)), ('b', 1, (900, 0, 0))]},
+            nodes={'Caterium Ore': [(1, (100, 0, 0)), (2, (500, 0, 0))]}, boxes=[('CopperSheet', 60, ('Storage Container', (0, 50, 0))), ('CopperSheet', 40, ('Your pockets', None))], recipes={'Cable': [1, [['Wire', 2]]]}, raw={'OreGold'}, tr=lambda t: t,
+            last=None, costs=[('Rope', 'mam', 'Fabric', 25, True), ('Gift', 'tier', 'CopperSheet', 50, True)], tasks=['Rope', 'Gift', 'Old one'], plannable={'Cable'}, maker={'Cable': 'Constructor'}, power='POWER OK', next=None, kinds={'Crash Pod'}, way=lambda p: route.where((0, 0, 0), p))
+        a = T.ask.answer(text, w); return a['title'] + ' | ' + ' | '.join(x for _, x in a['lines']), a['do']
+
+    def test_answers(self):
+        for q, l in {'where are my copper sheets?': ('You have 100', '60  Storage Container  -  50 m S', '40  Your pockets'), 'closet caterium': ('Normal: 100 m E', 'Pure: 500 m E'), 'nearest hard drive': ('300 m N', 'out there: 2'), 'how do i make cables': ('1 from 2 Wire', 'Constructor', 'You can make 1 with'),
+                     'fabric for the mam': ('21 / 25', '4 left', '25  Rope'), 'what can i research now': ('Gift  (HUB)', 'Rope: 4 Fabric'), 'what do i need for rope': ('ROPE', '21 / 25  Fabric'), 'old one': ('already',), 'how is my power': ('POWER OK',), 'do i have any cable': ('You have 0', '1 from')}.items():
+            text = self.ask(q)[0]
+            for x in l: self.assertIn(x, text, q)
+
+    def test_the_last_thing_is_kept(self):
+        self.ask('nearest hard drive'); self.assertIn('CRASH POD', self.ask('how many are on the ground')[0])
+
+    def test_unknown_words_give_no_answer(self):
+        text, do = self.ask('blorp zzz'); self.assertIn('did not get that', text); self.assertTrue(do)
+        self.assertIsNone(T.ask.answer('?!', self.w))
+
+
 class Settings(unittest.TestCase):
     def read(self, text):
         self.f = os.path.join(DATA, 'window.json')

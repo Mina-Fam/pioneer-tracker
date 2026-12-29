@@ -8,6 +8,10 @@ A small see-through window on top of Satisfactory that reads your save and tells
 
 **This is an early test version.** It has only been tried on one PC (Windows 11, Steam) so far. If something looks wrong, please open an issue.
 
+| Now | Ask | Routes |
+|---|---|---|
+| ![Now](pictures/now.png) | ![Ask](pictures/ask.png) | ![Routes](pictures/routes.png) |
+
 | Map | Flow | Layout |
 |---|---|---|
 | ![Map](pictures/map.png) | ![Flow](pictures/flow.png) | ![Layout](pictures/layout.png) |
@@ -16,21 +20,20 @@ A small see-through window on top of Satisfactory that reads your save and tells
 |---|---|---|
 | ![My factories](pictures/factories.png) | ![Coupons](pictures/coupons.png) | ![Small map](pictures/small.png) |
 
-| Building | Factory | Drives | Routes |
-|---|---|---|---|
-| ![Building](pictures/building.png) | ![Factory](pictures/factory.png) | ![Drives](pictures/drives.png) | ![Routes](pictures/routes.png) |
-
-| Play together |
-|---|
-| ![Play together](pictures/together.png) |
+| Factory plan | Hard drives | Play together |
+|---|---|---|
+| ![Factory plan](pictures/factory.png) | ![Hard drives](pictures/drives.png) | ![Play together](pictures/together.png) |
 
 ## What it does
 
-- **Building:** what you have and still need for every Space Elevator phase, HUB tier and MAM tree, down to the basic parts. Click an item to count with a special recipe you unlocked. The **BUILD LIST** there adds up the parts for anything the build gun can make: tractors, trucks, trains, drones, belts, walls and more.
+Four tabs: **NOW** (your next stop, what your phase still needs, what you can unlock), **FIND** (routes, map, places to build), **FACTORY** (plan, power, your factories, build list) and **PROGRESS** (Space Elevator, milestones, MAM, hard drives, coupons). On top is a box where you can ask something. Playing together and the settings are the small buttons in the corner.
+
+- **Ask:** type "closest caterium", "where are my copper sheets", "how do I make a computer" or "what can I research now". It answers from your save, on your own PC, without AI or internet. Typing mistakes are fine. The questions are in English, item names also work in your language.
+- **Progress:** what you have and still need for every Space Elevator phase, HUB tier and MAM tree, down to the basic parts. Click an item to count with a special recipe you unlocked. The **build list** under FACTORY adds up the parts for anything the build gun can make: tractors, trucks, trains, drones, belts, walls and more.
 - **Power:** warns you before the breaker trips and when generators run low on fuel, and suggests a fix. The **POWER** page plans ahead: choose what you want to add (a train line, foundries, machines with Somersloops) and it shows the power that takes and the best ways to get it, from where you are and with what you have. The pop-ups can be switched off.
-- **Factory:** choose a part and how many a minute, and it lists the machines, raw material and power that takes, with the costs of your world. The parts to build it all are under BUILDING, MACHINES, and under BUILDING, GENERATORS are the ways to power it with the parts for each. It counts the machines you already have for it. For every ore it shows the closest free nodes, or you choose which kind of node and how many. It shows the most you can make with them, also with Miners at 250%. **How to connect them** shows the belts, splitters, mergers and pipes, and it can count with Somersloops.
+- **Factory:** choose a part and how many a minute, and it lists the machines, raw material and power that takes, with the costs of your world. The parts to build it all are under MACHINES, and under GENERATORS are the ways to power it with the parts for each. It counts the machines you already have for it. For every ore it shows the closest free nodes, or you choose which kind of node and how many. It shows the most you can make with them, also with Miners at 250%. **How to connect them** shows the belts, splitters, mergers and pipes, and it can count with Somersloops.
 - **Drives:** which hard drive recipe to pick, and which ones are worth looking for.
-- **Map:** the world map in natural colours (or as in the game, you choose under **Customize**), with your buildings, your miners, free nodes, the nodes you already use (with a tick), loot that is still out there and your route on it. Drag to move, scroll to zoom.
+- **Map:** the world map in natural colours (or as in the game, you choose under **settings** (the gear)), with your buildings, your miners, free nodes, the nodes you already use (with a tick), loot that is still out there and your route on it. Drag to move, scroll to zoom.
 - **Flow:** your factory plan as a drawing: which machine feeds which, with what and how much. It can draw the factory you have now too.
 - **Layout:** a floor plan with the real sizes on foundations. Drag the rows where you want them, turn them, or add a building.
 - **My factories:** every group of machines you built, what it makes, what it has left over and what it is short of.
@@ -56,9 +59,9 @@ To remove it, delete the folder and `%LOCALAPPDATA%\PioneerTracker` (your settin
 ## Use
 
 - Start it before or after the game. It follows the world you are playing.
-- **F8** opens or closes it, when Steam starts it with the game (see below). **F9** shows or hides it. **Shift+F9** makes it a small strip. **F10** goes to the next stop of your route. Under **Customize** you can choose any other key, also with Ctrl, Alt or Shift, and a separate one to open and to close.
+- **F8** opens or closes it, when Steam starts it with the game (see below). **F9** shows or hides it. **Shift+F9** makes it a small strip. **F10** goes to the next stop of your route. Under **settings** (the gear) you can choose any other key, also with Ctrl, Alt or Shift, and a separate one to open and to close.
 - While you walk around, the mouse goes straight through it. Open your inventory or a menu to click it.
-- Drag the top to move it, drag any edge to resize it. **Customize** changes colours, text size, keys, language and how see-through it is.
+- Drag the top to move it, drag any edge to resize it. **settings** (the gear) changes colours, text size, keys, language and how see-through it is.
 - **Languages:** English, French, German, Spanish, Italian, Portuguese, Dutch, Polish, Czech, Russian, Ukrainian, Turkish, Hungarian, Romanian, Bulgarian, Norwegian, Swedish, Danish, Finnish, Slovak, Croatian, Serbian, Greek, Catalan, Estonian, Latvian, Lithuanian, Afrikaans, Esperanto, Arabic, Persian, Hebrew, Hindi, Thai, Indonesian, Vietnamese, Japanese, Korean, Chinese, Luxembourgish, Maltese and Cornish, and the game's two joke Englishes (Shakespeare and plain English). The texts are in the folder `lang`, one file for each language, corrections are welcome.
 
 ### Open it together with the game (Steam)
@@ -75,8 +78,8 @@ The tracker then opens when a world loads and closes when you leave it. Before y
 
 - **Your saves are only read.** The one exception is the button **ADD STOPS TO MY MAP**: it writes a separate copy of your save with map markers in it and leaves the original alone. That button is experimental.
 - The map and the pictures of the items are not in the download. The tracker reads them once from the game files on your PC and changes nothing there. The first time, it paints the map in the background, that takes a minute or two.
-- It does not touch the running game. It goes online for two things only, and both are off until you turn them on: **Play together** and **Update by itself**. The buttons under **Customize** for a new version and for reporting a problem only open a page in your browser.
-- If something goes wrong, it is written to `errors.txt` in `%LOCALAPPDATA%\PioneerTracker`. It stays on your PC, without your user name. You can copy it under **Customize** and paste it in your report.
+- It does not touch the running game. It goes online for two things only, and both are off until you turn them on: **Play together** and **Update by itself**. The buttons under **settings** (the gear) for a new version and for reporting a problem only open a page in your browser.
+- If something goes wrong, it is written to `errors.txt` in `%LOCALAPPDATA%\PioneerTracker`. It stays on your PC, without your user name. You can copy it under **settings** (the gear) and paste it in your report.
 - The save file is on the PC of the host. A friend who joins sees the world too with **Play together** (under MULTIPLAYER): the host presses **Share this world** and gives the code to the friend, who copies it and presses **Join with the code you copied**. Whoever has the code can read that world, so give it only to friends. The save is locked with the code on your PC (AES-256) before it goes to a small server (the code of it is in `server/`), which cannot read it and forgets it after 7 days or when you press **Stop sharing**. When the tracker starts together with the game (see above), your world goes on being shared while you play, also with the window closed. Otherwise keep the window open.
 - It shows on top of the game in windowed and borderless mode. In Fullscreen it tries to; if you do not see it there, use borderless.
 - Windows only.
