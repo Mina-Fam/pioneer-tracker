@@ -219,6 +219,11 @@ class Routes(unittest.TestCase):
         space = {'free': 1, 'size': {'Rotor': 100, 'Wire': 100, 'Cable': 100}, 'part': {}}
         self.assertTrue(route.best_route(one, {'Rotor': 0}, (0, 0, 0), None, True, space)['stops']); self.assertFalse(route.best_route(both, {'Rotor': 0}, (0, 0, 0), None, True, space)['stops'])
 
+    def test_full_pockets_keep_every_stop(self):
+        stop = lambda *l: {'pos': (0, 0, 0), 'items': [(k, n, k, {}) for k, n in l]}; empty = {'free': 5, 'size': {'Rotor': 100, 'Wire': 100}, 'part': {}}; l = [stop(('Rotor', 200)), stop(('Wire', 100)), stop(('Rotor', 250), ('Wire', 50)), stop(('Wire', 900)), stop(('Wire', 100))]
+        self.assertEqual(route.empties(l, {**empty, 'free': 3}, empty), {2, 3, 4}); self.assertEqual(route.empties(l[:2], {**empty, 'free': 1}, empty), {0}); self.assertEqual(route.empties(l[:3], empty, {**empty, 'free': 40}), {2})
+        self.assertEqual(route.empties(l[3:4], empty, empty), set())      # never fits: take what you can
+
     def test_climbs_and_far_stops(self):
         stop = lambda x, z, n: {'pos': (x, 0, z), 'items': [('Rotor', n, f'{x}{z}', {})]}; me = (0, 0, 0)
         self.assertEqual(route.way(me, (100, 0, 25), 5), route.dist(me, (100, 0, 25))); self.assertGreater(route.way(me, (100, 0, 90), 5), 400)      # a normal slope, a cliff

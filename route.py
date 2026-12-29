@@ -341,6 +341,16 @@ def slots(count, room):
     return sum(math.ceil(max(0, n - room['part'].get(k, 0)) / room['size'].get(k, 1)) for k, n in count.items() if n)
 
 
+def empties(stops, room, empty):
+    """{n}: before these stops the pockets have to be emptied, because the next one does not fit any more. room: what is free now, empty: what is free with empty pockets."""
+    out, now, bag = set(), room, Counter()
+    for n, s in enumerate(stops):
+        new = bag + got([s], {i[0] for i in s['items']})
+        if slots(new, now) > now['free'] and (bag or now is not empty and now['free'] < empty['free']): out.add(n); now, new = empty, got([s], {i[0] for i in s['items']})
+        bag = new
+    return out
+
+
 def best_route(stops, want, start, limit, back, room=None, home=None, climb=0, worth=False):
     """Most of what is wanted within limit metres (None = no limit) and the free inventory slots (room, None = do not count); among equals the shortest. want: {kind: amount, 0 = all}.
     home: where it ends when it goes back, None = the start. climb: see way(). worth: leave out stops that cost far more way than the others for what they give."""

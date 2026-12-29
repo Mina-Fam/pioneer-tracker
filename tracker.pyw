@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drives, gamemap, land, lang, lines, live, plot, real, route, share, subprocess, update as renew
 
-VERSION = '0.1.43'
+VERSION = '0.1.44'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -2299,36 +2299,39 @@ def gui():
         if not t or t.get('ended') or not isinstance(t.get('want'), dict) or not c.me or not space or not by and t.get('planned') == st8['time']: return
         free, before = space['free'], t.get('free'); gone = by or before is not None and free - before >= 6; t['planned'], t['free'], t['why'] = st8['time'], free, None
         if gone: t['walked'] = 0
-        want, old = still_want(c, t), route_left(c); bag = Counter()
+        want, old = still_want(c, t), route_left(c); bag = Counter(); roomy = room(c, 'empty')['free']
         for _, x in old:
             for q in x['items']: bag[q[0]] += q[1]
         need = route.slots(bag, space)
         if not want: t['got'] = list(range(len(t['stops']))); t['full'] = False; return
         if free < 2: t['full'] = True; return
-        if t.get('full') and not gone and need > free: return      # still on the way to empty them
-        mine_ = isinstance(t.get('to'), list) and t['to'][1] == 'you' and old and old[0] or None; start = mine_[1]['pos'] if mine_ else c.me; done_ = {q[2] for i in t['got'] if i < len(t['stops']) for q in t['stops'][i]['items']}
-        ask = ask_route(c, want, start, max(1, t['km'] - t.get('walked', 0) / 1000) if t.get('km') else 0, space, c.taken | done_ | ({q[2] for q in mine_[1]['items']} if mine_ else set()), t.get('home')); mark_ = (st8['world'], t['start'], st8['time']); st8['asked'] = mark_
+        if t.get('full') and not gone and min(need, roomy // 2) > free: return      # still on the way to empty them
+        if old:                                   # stops never go away because of your pockets: only the order can change, and the page says where to empty them
+            t['full'] = False if by else free < route.slots(route.got([old[0][1]], {q[0] for q in old[0][1]['items']}), space) <= roomy
+            return shorter(c, t, old, by)
+        done_ = {q[2] for i in t['got'] if i < len(t['stops']) for q in t['stops'][i]['items']}      # every stop is done and there is more to get: the next part
+        ask = ask_route(c, want, c.me, max(1, t['km'] - t.get('walked', 0) / 1000) if t.get('km') else 0, space, c.taken | done_, t.get('home')); mark_ = (st8['world'], t['start'], st8['time']); st8['asked'] = mark_
         def go_on():
             try: p = subprocess.Popen(ME + ['--route'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=0x08004000); a = json.loads(p.communicate(ask)[0])[0]
             except Exception as e: log_error(type(e), e); return
-            st8['fresh'] = (mark_, a, need > free, gone, mine_)
+            st8['fresh'] = (mark_, a)
         threading.Thread(target=go_on, daemon=True).start()
 
-    def new_plan(c):                              # the answer is there: take it over if it is better than what you have
-        (mark_, a, heavy, gone, mine_), st8['fresh'] = st8['fresh'], None; t = trip['route']
-        if not t or mark_ != st8.get('asked') or mark_[:2] != (st8['world'], t['start']): return
-        old = route_left(c); new = ([{'pos': mine_[1]['pos'], 'items': mine_[1]['items']}] if mine_ else []) + a['stops']; worth = lambda l: sum(min(sum(q[1] for x in l for q in x['items'] if q[0] == k), n or 1e9) / (n or left_on_map(c)[k] or 1) for k, n in still_want(c, t).items()); far = lambda l: route.tour_len(c.me, l, t['back'], t.get('home')) or 1
-        if not a['stops']:
-            if not old or heavy: t['full'] = True
-            return
-        o, n = [x for _, x in old], new
-        why = 'Your pockets have room again.' if gone else 'Your pockets fill up faster than planned.' if heavy else 'The next part, from where you are.' if not old else 'This way is shorter from where you are.' if worth(n) >= .98 * worth(o) and far(n) < .85 * far(o) else 'There is more to get this way.' if worth(n) > 1.15 * worth(o) and far(n) <= 1.15 * far(o) else None
-        if not why: return
-        extra_ = set(t.get('extra') or ()); left = {i for i, _ in old}; t['got'] = [m for m, i in enumerate(i for i in range(len(t['stops'])) if i not in left) if i in t['got']]; kept_ = [x for i, x in enumerate(t['stops']) if i not in left]
-        for x in new:                             # what you added to a stop yourself stays on it
-            names = {q[2] for q in x['items']}; x['items'] = [list(q[:3]) for q in x['items']] + [list(q[:3]) for y in o if names & {q[2] for q in y['items']} for q in y['items'] if q[2] in extra_ and q[2] not in names]
-        t['stops'] = kept_ + [{'pos': x['pos'], 'items': x['items']} for x in new]; t['full'], t['why'] = False, why
+    def shorter(c, t, old, by):                   # the stops that are left in a better order from where you are, if that saves a lot of way
+        mine_ = isinstance(t.get('to'), list) and t['to'][1] == 'you'; first, rest = old[:mine_], old[mine_:]; start = first[0][1]['pos'] if first else c.me      # the one you chose stays the first
+        new = first + route.tidy(start, [{'pos': x['pos'], 'n': (i, x)} for i, x in rest], t['back'], t.get('home'), climbs(c)) if rest else old; new = [x['n'] if isinstance(x, dict) else x for x in new]
+        far = lambda l: route.tour_len(c.me, [x for _, x in l], t['back'], t.get('home'), climbs(c))
+        if [i for i, _ in new] == [i for i, _ in old] or far(new) > (.999 if by else .85) * far(old): return
+        left = [i for i, _ in new]; gone_ = [i for i in range(len(t['stops'])) if i not in set(left)]; t['got'] = [n for n, i in enumerate(gone_ + left) if i in t['got']]; t['stops'] = [t['stops'][i] for i in gone_ + left]
+        t['why'] = 'This way is shorter from where you are.'
         if not mine_: t['to'] = None
+        if st8.get('armed'): map_copy(c)
+
+    def new_plan(c):                              # the next part is there
+        (mark_, a), st8['fresh'] = st8['fresh'], None; t = trip['route']
+        if not t or mark_ != st8.get('asked') or mark_[:2] != (st8['world'], t['start']) or route_left(c): return
+        if not a['stops']: t['full'] = True; return
+        t['stops'] += [{'pos': x['pos'], 'items': [list(q[:3]) for q in x['items']]} for x in a['stops']]; t.update(full=False, to=None, why='The next part, from where you are.')
         if st8.get('armed'): map_copy(c)
 
     def pad_(k): st8['pad'] = None if st8.get('pad') == k else k; st8['typed'] = ''; changed()
@@ -3135,7 +3138,7 @@ def gui():
         if space:
             for _, x in todo:
                 for q in x['items']: bag[q[0]] += q[1]
-            need = route.slots(bag, space); tell(row(), f"Needs {need} slot{'s' * (need != 1)}, " + (f"you have {space['free']} free." if space['free'] else 'no free slots.') + (f" Empty {need - space['free']} first." if need > space['free'] else ''), HOT if need > space['free'] else FG); bag = Counter()
+            need = route.slots(bag, space); tell(row(), f"Needs {need} slot{'s' * (need != 1)}, " + (f"you have {space['free']} free." if space['free'] else 'no free slots.')); bag = Counter()
         f = row(4); small(f, 'Making the copy...' if st8['made'] == 'busy' else 'ADD STOPS TO MY MAP', lambda: st8['made'] == 'busy' or (map_copy(c), changed()), 'main') if st8['key'][0] != together.file() else None      # not in the world of a friend: the copy would go nowhere
         small(row(3) if crowded('ADD STOPS TO MY MAP', 'SMALL MAP') else f, 'SMALL MAP', lambda: (st8.update(mini=True), changed()), 'main')
         if live and not t.get('full'): small(row(4), 'Plan again from here', lambda: (replan(c, True), changed()))
@@ -3200,9 +3203,12 @@ def gui():
                     small(f, 'Add stop', lambda new=new: add_stops([(todo[at_stop(m)][0] if at_stop(m) < len(todo) else len(t['stops']), x) for _, m, x in sorted(new, key=lambda a: a[0])]), side='right', padx=(4, 0)); copy_one(f, st['pos'], k)
                 elif not enough: tell(row(), 'None close to your route.', DIM)
             if power_: n = max(math.ceil(p / 30) for p in power_); tell(row(), f"{n} Biomass Burner{'s' * (n > 1)}, fuel and some Cable: {len(power_)} pod{'s need' if len(power_) > 1 else ' needs'} power, up to {max(power_)} MW")
-        at = me
+        at = me; empty_at = route.empties([x for _, x in todo], space, room(c, 'empty')) if space else set()
         for j, (i, x) in enumerate(todo):
             on_the_way(j)
+            if j in empty_at:                     # what comes after this does not fit any more: come back for it, it stays on the list
+                space, bag = room(c, 'empty'), Counter()
+                if j or not t.get('full'): title('EMPTY YOUR POCKETS FIRST', HOT, 11)
             if not j: put(make(tk.Label, row(8), text='YOU ARE GOING HERE' if t.get('to') else 'NEXT STOP', bg='#fa9549', fg='#0b0d12', font=('Segoe UI', 10, 'bold'), padx=8, pady=1), 'pack', side='left')
             f = row(8 if j else 2); tell(f, f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", OR, True); tell(f, route.where(at, x['pos']), DIM); f = row(2) if crowded(f"{i + 1}.  {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", route.where(at, x['pos']), 'Skip', 'Copy', 'Go here' if j else 'Got it' if together.here(st8['world']) else '') else f; small(f, 'Skip', lambda i=i: mark(i), side='right', padx=(4, 0)); copy_one(f, x['pos'], f'stop{i}'); j and small(f, 'Go here', lambda i=i: go_here(i), side='right', padx=(4, 0)); not j and together.here(st8['world']) and small(f, 'Got it', lambda i=i: mark(i, True), 'main', side='right', padx=(4, 0))
             n = Counter()

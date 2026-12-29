@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.44
+
+- ROUTES: a route never loses a stop anymore because your pockets are filling up. Every stop stays on the list, and the list says where to empty your pockets before you go on. After a save only the order can change, when that is a lot shorter.
+
 ## 0.1.43
 
 - MULTIPLAYER: a world you share goes on being shared while you play, also when you close the window. This needs the tracker to start together with the game (see the README). Without that, the page tells you to keep the window open.
