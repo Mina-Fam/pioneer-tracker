@@ -6,7 +6,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ask, drives, gamemap, land, lang, lines, live, plot, real, route, share, subprocess, update as renew
 
-VERSION = '0.1.46'
+VERSION = '0.1.47'
 PAGE = 'https://github.com/Mina-Fam/pioneer-tracker'
 FROZEN = getattr(sys, 'frozen', False)           # made into a program by PyInstaller
 ME = [sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)]      # how to start this again
@@ -2231,7 +2231,7 @@ def gui():
     def flick(what, k=None):
         if k and k in trip['want']: trip['want'].pop(k)
         elif k:                                   # starts with what you need now, or later, or all
-            c = st8['data'][0]; i = next((a for a, b in costs['names'].items() if b == k), None); n = next((x for w in ('now', 'later') if (x := math.ceil(still_needed(c, costs, st8['recs'], w)[i] - c[i])) > 0), 0) if i else 0; trip['want'][k] = min(n, left_on_map(c)[k])
+            c = st8['data'][0]; i = next((a for a, b in costs['names'].items() if b == k), None); n = next((x for w in ('now', 'later') if (x := math.ceil(still_needed(c, costs, st8['recs'], w)[i] - c[i] - fresh_loot(c)[i])) > 0), 0) if i else 0; trip['want'][k] = min(n, left_on_map(c)[k])
         else: trip[what] = not trip[what]
         changed()
 
@@ -2251,8 +2251,8 @@ def gui():
 
     def aim(c):                                   # what the route is for: what is picked, or else what helps most now
         if trip['want'] or st8.get('zero'): return trip['want']
-        ids = {v: k for k, v in costs['names'].items()}; need = still_needed(c, costs, st8['recs'], 'now'); left = left_on_map(c)
-        return suggest({k: need[ids.get(k)] for k in left}, {k: c[ids.get(k)] for k in left}, left, {k: costs['points'].get(ids.get(k), 0) for k in left})
+        new = fresh_loot(c); ids = {v: k for k, v in costs['names'].items()}; need = still_needed(c, costs, st8['recs'], 'now'); left = left_on_map(c)
+        return suggest({k: need[ids.get(k)] for k in left}, {k: c[ids.get(k)] + new[ids.get(k)] for k in left}, left, {k: costs['points'].get(ids.get(k), 0) for k in left})
 
     def climbs(c):                                # how much a metre straight up counts for: nothing much with a jetpack, some with ramps, a lot without
         return 1 if c.fly else 3 if trip['build'] and ramps(c) else 12
@@ -2263,11 +2263,11 @@ def gui():
         return json.dumps({'taken': list(taken), 'me': me, 'want': want, 'km': km, 'back': trip['back'], 'nogas': trip['nogas'], 'norad': trip['norad'], 'foes': trip['foes'], 'room': space, 'home': home, 'climb': climbs(c), 'worth': True, 'grab': trip['grab']}).encode()
 
     def think(c):                                 # work out the route in the background
-        want = aim(c); ask = json.dumps([want] + [trip[x] for x in ('km', 'back', 'nogas', 'norad', 'foes', 'space', 'grab', 'build')]) + str(st8['key'])
+        want = aim(c); ask = json.dumps([want] + [trip[x] for x in ('km', 'back', 'nogas', 'norad', 'foes', 'space', 'grab', 'build')]) + str(st8['key']) + str(sorted(ticked()))
         if st8['calc'] == ask or not want or not c.me: return
         st8['calc'] = ask
         if st8['proc']: st8['proc'].kill()        # not needed any more
-        ask_for = ask_route(c, want, c.me, trip['km'], room(c), c.taken)
+        ask_for = ask_route(c, want, list(here(c)), trip['km'], room(c), c.taken)
         def go_on():
             time.sleep(.25)                       # several quick clicks: only the last one counts
             if st8['calc'] != ask: return
@@ -2280,8 +2280,9 @@ def gui():
         threading.Thread(target=go_on, daemon=True).start()
 
     def start_route():
-        a = st8['plan'][1]; c = st8['data'][0]; want = aim(c); pause(); st8['resume'] = False
+        a = st8['plan'][1]; c = st8['data'][0]; want = aim(c); last = (trip['route'] or {}).get('at'); pause(); st8['resume'] = False
         trip['route'] = {'start': time.time(), 'stops': [{'pos': x['pos'], 'items': [list(i[:3]) for i in x['items']]} for x in a['stops']], 'got': [], 'back': trip['back'], 'want': dict(want), 'base': looted(c, want), 'home': list(c.me), 'km': trip['km'], 'walked': 0, 'free': room(c, 'now') and room(c, 'now')['free'], 'saw': st8['time'], 'was': list(c.me), 'full': bool(room(c, 'now') and trip['space'] == 'empty' and a.get('slots') and room(c, 'now')['free'] < a['slots'])}
+        if isinstance(last, list) and len(last) == 4 and last[3] > (st8['time'] or 0): trip['route']['at'] = last      # still from the last stop of the route before
         go('Stops')
 
     def looted(c, kinds): n = Counter(); [n.update({l[0]: l[1]}) for l in LOOT if l[0] in kinds and l[3] in c.taken]; return {k: n[k] for k in kinds}
@@ -2289,14 +2290,17 @@ def gui():
     def still_want(c, t):                         # what the route is still for, after what was picked up since it started
         now = looted(c, t['want']); left = left_on_map(c); return {k: a and a - max(0, now[k] - t['base'].get(k, 0)) for k, a in t['want'].items() if left[k] and (not a or a > now[k] - t['base'].get(k, 0))}
 
+    def goes_on(c, t):                             # is there something to go for after the stops on the list?
+        return not t.get('over') and still_want(c, t)
+
     def storage(c):                               # the closest place to empty your pockets
         l = [p for n, p in getattr(c, 'where', {}).items() if re.match(r'Build_(StorageContainer|StoragePlayer|CentralStorage|TradingPost)', n)]; return min(l, key=lambda p: math.dist(p, c.me)) if l and c.me else None
 
     def replan(c, by=False):                      # after every save: does the route still fit your pockets and the place where you are? by: you asked for it
         t = trip['route']; space = room(c, 'now')
-        if not t or t.get('ended') or not isinstance(t.get('want'), dict) or not c.me or not space or not by and t.get('planned') == st8['time']: return
+        if not t or t.get('ended') or t.get('over') or not isinstance(t.get('want'), dict) or not c.me or not space or not by and t.get('planned') == st8['time']: return
         free, before = space['free'], t.get('free'); gone = by or before is not None and free - before >= 6; t['planned'], t['free'], t['why'] = st8['time'], free, None
-        if gone: t['walked'] = 0
+        if gone: t['walked'], t['emptied'] = 0, True
         want, old = still_want(c, t), route_left(c); bag = Counter(); roomy = room(c, 'empty')['free']
         for _, x in old:
             for q in x['items']: bag[q[0]] += q[1]
@@ -2305,14 +2309,22 @@ def gui():
         if free < 2: t['full'] = True; return
         if t.get('full') and not gone and min(need, roomy // 2) > free: return      # still on the way to empty them
         if old:                                   # stops never go away because of your pockets: only the order can change, and the page says where to empty them
+            t['emptied'] = False
             t['full'] = False if by else free < route.slots(route.got([old[0][1]], {q[0] for q in old[0][1]['items']}), space) <= roomy
             return shorter(c, t, old, by)
         done_ = {q[2] for i in t['got'] if i < len(t['stops']) for q in t['stops'][i]['items']}      # every stop is done and there is more to get: the next part
-        ask = ask_route(c, want, c.me, max(1, t['km'] - t.get('walked', 0) / 1000) if t.get('km') else 0, space, c.taken | done_, t.get('home')); mark_ = (st8['world'], t['start'], st8['time']); st8['asked'] = mark_
+        new = {costs['names'][i]: n for i, n in fresh_loot(c).items()}; free = max(0, free - route.slots(new, space)) if new else free; space = {**space, 'free': free, 'part': {} if new else space['part']}      # the save does not know yet what you just picked up
+        if free < 2: t['full'] = True; return
+        me = list(here(c)); walked = t.get('walked', 0) + math.dist(c.me, me); mark_ = (st8['world'], t['start'], st8['time']); st8['part'] = mark_
+        asks = [ask_route(c, want, me, max(1, t['km'] - walked / 1000) if t.get('km') else 0, space, c.taken | done_, t.get('home'))]
+        if not t.get('emptied') and roomy - free > 5: asks.append(ask_route(c, want, list(storage(c) or t.get('home') or me), t.get('km') or 0, room(c, 'empty'), c.taken | done_, t.get('home')))      # nothing now: would it help to empty your pockets?
         def go_on():
-            try: p = subprocess.Popen(ME + ['--route'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=0x08004000); a = json.loads(p.communicate(ask)[0])[0]
+            try:
+                for n, q in enumerate(asks):
+                    p = subprocess.Popen(ME + ['--route'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=0x08004000); a = json.loads(p.communicate(q)[0])[0]
+                    if a['stops']: break
             except Exception as e: log_error(type(e), e); return
-            st8['fresh'] = (mark_, a)
+            st8['fresh'] = (mark_, a, n > 0)
         threading.Thread(target=go_on, daemon=True).start()
 
     def shorter(c, t, old, by):                   # the stops that are left in a better order from where you are, if that saves a lot of way
@@ -2326,10 +2338,11 @@ def gui():
         if st8.get('armed'): map_copy(c)
 
     def new_plan(c):                              # the next part is there
-        (mark_, a), st8['fresh'] = st8['fresh'], None; t = trip['route']
-        if not t or mark_ != st8.get('asked') or mark_[:2] != (st8['world'], t['start']) or route_left(c): return
-        if not a['stops']: t['full'] = True; return
-        t['stops'] += [{'pos': x['pos'], 'items': [list(q[:3]) for q in x['items']]} for x in a['stops']]; t.update(full=False, to=None, why='The next part, from where you are.')
+        (mark_, a, later), st8['fresh'] = st8['fresh'], None; t = trip['route']      # later: only with empty pockets
+        if not t or mark_ != st8.get('part') or mark_[:2] != (st8['world'], t['start']) or route_left(c): return
+        if a['stops'] and later: t['full'] = True; return
+        if not a['stops']: t.update(over=True, full=False); return      # nothing left in reach: the route is done
+        t['stops'] += [{'pos': x['pos'], 'items': [list(q[:3]) for q in x['items']]} for x in a['stops']]; t.update(full=False, emptied=False, to=None, why='The next part, from where you are.')
         if st8.get('armed'): map_copy(c)
 
     def pad_(k): st8['pad'] = None if st8.get('pad') == k else k; st8['typed'] = ''; changed()
@@ -2363,7 +2376,7 @@ def gui():
         for k, a in trip['want'].items():
             f = row(3); small(f, '\u2715', lambda k=k: flick(None, k)); tell(f, k)
             small(f, '+', lambda k=k: step(k, 1), side='right', padx=(4, 0)); small(f, f'{a:,}' if a else 'All', lambda k=k: pad_(k), int(st8.get('pad') == k), side='right', padx=(4, 0)); small(f, '\u2212', lambda k=k: step(k, -1), side='right'); pad_of(k)
-            i = ids_.get(k); own_ = c[i] if i else 0; now_, then_ = (max(0, math.ceil(x.get(i, 0) - own_)) for x in (short_, later_)); f = row()      # what the plan of the player asks for, next to what is there
+            i = ids_.get(k); own_ = c[i] + fresh_loot(c)[i] if i else 0; now_, then_ = (max(0, math.ceil(x.get(i, 0) - own_)) for x in (short_, later_)); f = row()      # what the plan of the player asks for, next to what is there
             have_ = f'You have {own_:,}, ' + (f'you need {now_:,} more now' if now_ else f'{then_:,} more for later' if then_ else 'enough for now'); tell(f, have_, OK if now_ else '#8ab8ea' if then_ else DIM); good_ = min(now_ or then_, left[k])
             if good_ and good_ != a: small(row(2) if crowded(have_, f'Take {good_:,}') else f, f'Take {good_:,}', lambda k=k, n=good_: (trip['want'].update({k: n}), changed()), side='right', padx=(4, 0))
         if want and not trip['want'] and c.me:
@@ -2777,8 +2790,21 @@ def gui():
         st8['next'] = st8['next'][:3]
         return set()
 
+    def ticked():                                 # what you said you have, as long as no save is newer
+        return {k for k, at_ in (st8.get('ticks') or {}).items() if at_ > (st8['time'] or 0)}
+
+    def fresh_loot(c):                            # {item id: how many} of that: it is in your pockets, but not in the save yet
+        ids = {v: k for k, v in costs['names'].items()}; n = Counter(); new = (ticked() | getattr(c, 'live', set())) - getattr(c, 'kept', c.taken)
+        for l in LOOT:
+            if l[3] in new and l[0] in ids: n[ids[l[0]]] += l[1]
+        return n
+
     def mark(i, got=False):                       # got: you have it, so it also goes from the list of who plays with you
-        t = trip['route']; got and together.here(st8['world']) and together.tick([q[2] for q in t['stops'][i]['items']]); t['got'].append(i); t['at'] = [*t['stops'][i]['pos'], time.time()]; t['to'] = None; changed()
+        t, c = trip['route'], st8['data'][0]
+        if got: new = {q[2] for q in t['stops'][i]['items']} - c.taken; st8['ticks'] = {**{k: (st8.get('ticks') or {})[k] for k in ticked()}, **dict.fromkeys(new, time.time())}; c.kept = getattr(c, 'kept', c.taken); c.taken = c.taken | new
+        got and together.here(st8['world']) and together.tick([q[2] for q in t['stops'][i]['items']]); t['got'].append(i); t['at'] = [*t['stops'][i]['pos'], time.time()]; t['to'] = None
+        if not route_left(c): t['planned'] = None      # that was the last one: do not wait for a save
+        changed()
 
     def here(c):                                  # where you are as far as the tracker knows: the stop you marked last, or the last save if that is newer
         if gps.now and gps.now['world'] == st8['world']: return tuple(gps.now['me'])      # the mod knows it right now
@@ -2881,8 +2907,8 @@ def gui():
 
     def route_check(c):                           # after every save: is the route finished?
         t = trip['route']
-        if t and not t.get('ended') and not route_left(c) and not (isinstance(t.get('want'), dict) and still_want(c, t) and c.pockets):
-            t['ended'] = time.time(); routes['done'] = ([{'when': t['ended'], 'stops': len(t['stops']), 'skipped': len(t['got']), 'loot': summary(t)}] + routes['done'])[:50]; remember()
+        if t and not t.get('ended') and not route_left(c) and not (isinstance(t.get('want'), dict) and goes_on(c, t) and c.pockets):
+            main = aims(t); t['ended'] = time.time(); routes['done'] = ([{'when': t['ended'], 'stops': len(t['stops']), 'skipped': sum(any(q[2] not in c.taken for q in t['stops'][i]['items'] if q[2] in main or not main) for i in t['got'] if i < len(t['stops'])), 'loot': summary(t)}] + routes['done'])[:50]; remember()
 
     def old_routes(c):
         if routes['half']: title('STOPPED HALFWAY')
@@ -3161,10 +3187,12 @@ def gui():
         a.paint((BG, BTN, SEL, FG, DIM), Z); a.now = gps.now; a.show(path, map_layers(c), here(c) if 'me' in chart['on'] else None, [(i + 1, x['pos'][0], x['pos'][1], f"{i + 1}. {label(x)}\n{x['pos'][0]:.0f}, {x['pos'][1]:.0f}") for i, x in stops] if 'route' in chart['on'] else [])
 
     def gps_taken(c):                             # what is gone in the running game, before it is in a save. True if that is news
-        live_ = gps.taken(GPS_KINDS) - c.kept if gps.now and gps.now['world'] == st8['world'] else set(); new = c.kept | live_
+        live_ = gps.taken(GPS_KINDS) - c.kept if gps.now and gps.now['world'] == st8['world'] else set(); new = c.kept | live_ | ticked(); c.live = live_; had = trip['route'] and route_left(c)
         if together.here(st8['world']):
             fresh_ = live_ - set(together.on['ticks']); fresh_ and together.tick(fresh_); new = new | together.gone(st8['time'])
-        was_, c.taken = c.taken, new; return was_ != new
+        was_, c.taken = c.taken, new
+        if had and not route_left(c): trip['route']['planned'] = None      # the last stop, and the mod saw it: do not wait for a save
+        return was_ != new
 
     def gps_tick():                               # every two seconds at most, that is how often the mod writes
         if time.time() < st8.get('gps_at', 0): return
@@ -3262,11 +3290,11 @@ def gui():
             near_ = storage(c); st8['title'] = 'Empty your pockets first'; title('EMPTY YOUR POCKETS FIRST', HOT, 13); tell(row(), f"{len(c.pockets[1])} of {c.pockets[0]} slots are used. Empty them and save, then the route goes on from there."); st8['next'] = [('Empty your pockets first', route.where(c.me, near_) if near_ and c.me else '')]
             if near_ and c.me: f = row(2); tell(f, 'Closest storage:', DIM); tell(f, route.where(c.me, near_), OR, True)
             small(row(3), 'Plan again from here', lambda: (t.update(full=False), replan(c, True), changed()))
-        if not todo and live and still_want(c, t):
+        if not todo and live and goes_on(c, t):
             if not t.get('full'): title('PLANNING THE NEXT PART...', OR, 11); small(row(4), 'Plan again from here', lambda: (replan(c, True), changed())); small(row(3), 'Stop route', lambda: (pause(), go('Pick')))
             return done
         if not todo:
-            st8['title'] = 'Route is done!'; title('ROUTE IS DONE!', OK, 16); small(row(6), 'Plan a new one', lambda: go('Pick')); return done
+            st8['title'] = 'Route is done!'; title('ROUTE IS DONE!', OK, 16); t.get('over') and title('NOTHING IN REACH', DIM, 10); small(row(6), 'Plan a new one', lambda: go('Pick')); return done
         me = here(c) or todo[0][1]['pos']; km = route.tour_len(me, [x for _, x in todo], t['back']) / 1000
         f = row(4); tell(f, f"{len(done)} of {len(t['stops'])} done", OK, True); tell(f, f'{km:.1f} km', DIM, side='right'); meter(len(done) / len(t['stops']))
         path = [me] + [x['pos'] for _, x in todo] + ([me] if t['back'] else [])
@@ -3357,7 +3385,7 @@ def gui():
             for q in x['items']: n[q[0]] += q[1]
             was_ = route.slots(bag, space) if space else 0; bag.update(n); more = route.slots(bag, space) - was_ if space else 0
             if not j:                             # one big card, like the next turn in a navigation app
-                card_('YOU ARE GOING HERE' if t.get('to') else 'NEXT STOP', '\n'.join(f'{q} {k}' for k, q in n.most_common()), route.where(at, x['pos']) + f"     {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", None, OR, warn=', '.join(route.warnings(x, have))); f = row(4); small(f, 'SMALL MAP', lambda: (st8.update(mini=True), changed()), 'main'); small(f, 'Skip', lambda i=i: mark(i), side='right', padx=(4, 0)); copy_one(f, x['pos'], f'stop{i}'); together.here(st8['world']) and small(f, 'Got it', lambda i=i: mark(i, True), side='right', padx=(4, 0))
+                card_('YOU ARE GOING HERE' if t.get('to') else 'NEXT STOP', '\n'.join(f'{q} {k}' for k, q in n.most_common()), route.where(at, x['pos']) + f"     {x['pos'][0]:.0f}, {x['pos'][1]:.0f}", None, OR, warn=', '.join(route.warnings(x, have))); f = row(4); small(f, 'SMALL MAP', lambda: (st8.update(mini=True), changed()), 'main'); small(f, 'Skip', lambda i=i: mark(i), side='right', padx=(4, 0)); copy_one(f, x['pos'], f'stop{i}'); small(f, 'Got it', lambda i=i: mark(i, True), side='right', padx=(4, 0))
             else: tell(row(), ',  '.join(f'{q} {k}' for k, q in n.most_common()) + (f"   ({more} slot{'s' * (more != 1)})" if more else ''))
             warn = route.warnings(x, have)
             if warn and j: tell(row(), ', '.join(warn), '#e39a80')
@@ -3480,7 +3508,7 @@ def gui():
             for now, k in ((making, 'factory'), (todo, 'todo'), (adds, 'adds'), (ores, 'ores'), (node_n, 'nodes'), (picks, 'picks')): now.clear(); now.update(p[k])
             loops[:] = p['loops']; shards[0] = p['shards']; trip['want'] = p['want']; st8.update(zero=p['zero'], gen=p['gen'])
         trip['route'] = mine.get('route'); routes.clear(); routes.update(mine.get('routes') or {'done': [], 'half': []})
-        st8.update(done=None, pw=None, near=None, last=None, fuel=None, warned=False, alert=False, prev={}, plan=None, calc=None, made=None, armed=False, copy=None, resume=False)
+        st8.update(ticks={}, done=None, pw=None, near=None, last=None, fuel=None, warned=False, alert=False, prev={}, plan=None, calc=None, made=None, armed=False, copy=None, resume=False)
         news.grid_forget()
 
     def update():

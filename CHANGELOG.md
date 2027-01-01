@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.47
+
+- ROUTES: loot you mark as picked up counts at once, for the route and for a new one. Before, the numbers waited for your next save. A stop you skip does not count as picked up.
+- ROUTES: after the last stop the next part is planned right away, without waiting for a save. It also keeps in mind what you just picked up.
+- ROUTES: when nothing is left in reach, the route is done. Before, it kept asking you to empty your pockets, even when they were empty.
+- ROUTES: "Got it" is now always next to "Skip" on the next stop, not only when you play with friends.
+- Fixed: planning the next part of a route could open the answer box and show an error.
+
 ## 0.1.46
 
 - A new, calmer layout. Instead of a long menu there are four tabs: NOW, FIND, FACTORY and PROGRESS. Everything from before is still there, one click deeper.

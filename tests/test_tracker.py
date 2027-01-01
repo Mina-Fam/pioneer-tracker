@@ -489,4 +489,69 @@ class LiveLink(unittest.TestCase):
         self.assertTrue(self.k.send('A', [])); T.live.FOLDER = self.d + 'x'; self.assertFalse(self.k.send('A', [(4, 5, 6)]))
 
 
+class RouteEnd(unittest.TestCase):
+    """What happens after the last stop. Runs the functions of the window itself, without a window."""
+    NAMES = 'climbs ramps ask_route aim looted still_want goes_on room left_on_map replan shorter new_plan route_left ticked fresh_loot mark here storage summary route_check gps_taken'.split()
+
+    def start(self, more, answers):               # answers: the stops the planner finds, for (pockets as they are, pockets emptied)
+        L = open(os.path.join(HERE, 'tracker.pyw'), encoding='utf-8').read().split('\n'); g = self.g = dict(vars(T)); self.asked = asked = []
+        def body(n):
+            i = next(i for i, l in enumerate(L) if l.startswith(f'    def {n}(')); j = i + 1
+            while j < len(L) and (not L[j].strip() or L[j].startswith('     ')): j += 1
+            return __import__('textwrap').dedent('\n'.join(L[i:j]))
+        class Worker:
+            def __init__(s, *a, **k): pass
+            def communicate(s, q): q = json.loads(q); asked.append(q); return [json.dumps([{'stops': answers[q['room']['free'] >= 29]}, None, None, None]).encode()]
+        self.l = l = [x for x in T.LOOT if x[0] == 'Steel Beam'][:4]; stop = lambda x: {'pos': list(x[2]), 'items': [[x[0], x[1], x[3]]]}; self.stop = stop
+        c = self.c = Counter(); c.taken = set(); c.kept = c.taken; c.me = (0, 0, 0); c.pockets = (30, [('Cable', 1)] * 15); c.fly, c.where = True, {'Build_StorageContainerMk1_C_1': (5, 5, 0)}
+        self.t = t = {'start': 1., 'stops': [stop(x) for x in l[:2]], 'got': [], 'back': True, 'want': {'Steel Beam': sum(x[1] for x in l[:2]) + more}, 'base': {}, 'home': [0, 0, 0], 'km': 20, 'walked': 0, 'free': 15, 'planned': 100, 'full': False}
+        none = types.SimpleNamespace(here=lambda w: False, tick=lambda x: None, now=None)
+        g.update(st8={'time': 100, 'world': 'W', 'resume': False, 'data': (c, 1), 'fresh': None}, trip={'route': t, 'want': {}, 'space': 'now', 'back': True, 'nogas': False, 'norad': False, 'foes': 3, 'grab': True, 'build': True}, routes={'done': [], 'half': []}, costs=COSTS, together=none, gps=none, remember=lambda: None,
+                 subprocess=types.SimpleNamespace(Popen=Worker, PIPE=-1, DEVNULL=-3), threading=types.SimpleNamespace(Thread=lambda target, daemon: types.SimpleNamespace(start=target)), changed=self.draw)
+        for n in self.NAMES: exec(body(n), g)
+        self.was = g['left_on_map'](c)['Steel Beam']
+
+    def draw(self):                               # the order of draw_all and tick
+        self.g['replan'](self.c); self.g['route_check'](self.c)
+        if self.g['st8']['fresh']: self.g['new_plan'](self.c); self.g['replan'](self.c); self.g['route_check'](self.c)
+
+    def finish(self): self.g['mark'](0, True); self.g['mark'](1, True)
+    def save(self, when): self.g['st8']['time'] = when; self.c.kept = {x[3] for x in self.l[:2]}; self.c.taken = set(self.c.kept); self.g['gps_taken'](self.c); self.draw()
+
+    def test_done_without_a_save(self):
+        self.start(0, ([], [])); self.finish(); n = sum(x[1] for x in self.l[:2])
+        self.assertTrue(self.t['ended']); self.assertEqual(self.asked, []); self.assertEqual(self.g['routes']['done'][0]['skipped'], 0)
+        self.assertEqual(self.g['left_on_map'](self.c)['Steel Beam'], self.was - n)
+        beam = next(k for k, v in COSTS['names'].items() if v == 'Steel Beam'); self.assertEqual(self.g['fresh_loot'](self.c)[beam], n)
+        later = __import__('time').time() + 60; self.save(later); self.assertEqual((self.g['ticked'](), self.g['fresh_loot'](self.c)[beam]), (set(), 0)); self.assertEqual(self.g['left_on_map'](self.c)['Steel Beam'], self.was - n)
+
+    def test_an_older_save_does_not_bring_it_back(self):
+        self.start(0, ([], [])); self.finish(); self.c.kept = set(); self.g['st8']['time'] = 200; self.g['gps_taken'](self.c); self.assertEqual(self.c.taken, {x[3] for x in self.l[:2]})
+
+    def test_next_part_comes_at_once(self):
+        self.start(500, ([], [])); new = self.stop(self.l[2]); self.start(500, ([new], [new])); self.finish()
+        self.assertEqual((len(self.asked), len(self.t['stops']), self.t.get('ended'), self.t['full']), (1, 3, None, False))
+        self.assertEqual(self.asked[0]['room']['free'], 15 - T.route.slots(Counter({'Steel Beam': sum(x[1] for x in self.l[:2])}), {'free': 15, 'size': {'Steel Beam': COSTS['stack'][next(k for k, v in COSTS['names'].items() if v == 'Steel Beam')]}, 'part': {}}))
+        self.assertNotIn('asked', self.g['st8'])      # that is the question in the ask box
+        self.assertTrue({x[3] for x in self.l[:2]} <= set(self.asked[0]['taken'])); self.assertEqual(self.asked[0]['me'], list(self.l[1][2]))
+
+    def test_nothing_in_reach_is_done(self):
+        self.start(500, ([], [])); self.finish(); self.assertTrue(self.t['ended']); self.assertFalse(self.t['full']); n = len(self.asked)
+        for w in (200, 300): self.save(w)
+        self.assertEqual((len(self.asked), len(self.g['routes']['done'])), (n, 1))
+
+    def test_full_pockets_still_say_so(self):
+        self.start(500, ([], [])); new = self.stop(self.l[2]); self.start(500, ([], [new])); self.finish()
+        self.assertTrue(self.t['full']); self.assertNotIn('ended', self.t); self.assertEqual(self.asked[1]['me'], [5, 5, 0])
+        self.c.pockets = (30, []); self.save(200); self.assertEqual((self.t['full'], len(self.t['stops'])), (False, 3))      # emptied: on it goes
+
+    def test_the_mod_saw_the_last_one(self):      # picked up in the running game, no save and no click
+        self.start(500, ([], [])); new = self.stop(self.l[2]); self.start(500, ([new], [new])); self.draw()
+        self.g['gps'] = types.SimpleNamespace(now={'world': 'W', 'me': list(self.l[1][2])}, taken=lambda k: {x[3] for x in self.l[:2]}); self.g['GPS_KINDS'] = ()
+        self.assertTrue(self.g['gps_taken'](self.c)); self.draw(); self.assertEqual((len(self.asked), len(self.t['stops'])), (1, 3))
+
+    def test_skipped_is_not_picked_up(self):
+        self.start(0, ([], [])); self.g['mark'](0); self.assertEqual((self.g['ticked'](), self.g['left_on_map'](self.c)['Steel Beam']), (set(), self.was))
+
+
 if __name__ == '__main__': unittest.main()
